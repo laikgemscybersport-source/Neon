@@ -171,6 +171,12 @@
   .login .hint{color:var(--text2);font-size:11.5px;max-width:300px;line-height:1.5;margin-top:8px}
   .g-error{display:none;color:var(--red);font-size:12.5px;max-width:300px;margin:10px auto 0;line-height:1.4}
   .g-error.show{display:block}
+  .login-form{width:100%;max-width:300px;display:flex;flex-direction:column}
+  .lf-in{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:14px;margin-bottom:10px;outline:none}
+  .lf-in:focus{border-color:var(--accent)}
+  .lf-err{color:var(--red);font-size:12.5px;margin:-2px 0 10px;display:none;line-height:1.4}
+  .lf-err.show{display:block}
+  .login-form .g-btn{max-width:none;width:100%}
 </style>
 </head>
 <body>
@@ -378,14 +384,16 @@
 <div class="login" id="login">
   <div class="big-logo">💬</div>
   <h1>Neon</h1>
-  <div class="sub">Войдите, чтобы общаться</div>
-  <button class="g-btn" id="googleBtn" onclick="googleLogin()">
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3l5.7-5.7C34.3 6.1 29.4 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3l5.7-5.7C34.3 6.1 29.4 4 24 4 16.3 4 9.6 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.3-2.3 4.3-4.1 5.7l6.2 5.2C41.4 35.9 44 30.5 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>
-    Войти через Google
-  </button>
-  <button class="g-btn anon" onclick="anonLogin()">▶ Войти без аккаунта</button>
-  <div class="g-error" id="gError"></div>
-  <div class="hint">Вход через Google надёжнее: ваша регистрация сохранится. Если Google недоступен (песочница, офлайн, блокировка) — войдите без аккаунта.</div>
+  <div class="sub">Зарегистрируйтесь, чтобы общаться</div>
+  <div class="login-form">
+    <input class="lf-in" id="regName" placeholder="Имя" autocomplete="off">
+    <input class="lf-in" id="regEmail" type="email" placeholder="Email (для входа)" autocomplete="email">
+    <input class="lf-in" id="regPass" type="password" placeholder="Пароль" autocomplete="new-password">
+    <div class="lf-err" id="gError"></div>
+    <button class="g-btn" onclick="registerLogin()">Регистрация / Вход</button>
+    <button class="g-btn anon" onclick="anonLogin()">▶ Войти без аккаунта</button>
+  </div>
+  <div class="hint">Аккаунт сохраняется в этом браузере (localStorage). Логин и пароль никуда не отправляются. «Без аккаунта» — быстрый вход гостем.</div>
 </div>
 
 <script>
@@ -956,74 +964,47 @@ function needPerm(id){
   return true;
 }
 // ============ AUTH / LOGIN ============
-const G_CLIENT_ID='990883648522-dvnqte8h01dc30tho1806a1jeivv5jtu.apps.googleusercontent.com';
 let currentUser=null; // {name,email,pic,provider}
 
 function gShowError(msg){const el=document.getElementById('gError');if(el){el.textContent=msg;el.classList.add('show')}}
 function gHideError(){const el=document.getElementById('gError');if(el)el.classList.remove('show')}
 
-function attemptGoogle(){
-  if(typeof google!=='undefined'&&google.accounts){
-    doGooglePrompt();
-    return true;
-  }
-  // lazy-load GSI; if blocked/offline, fallthrough to error on timeout
-  return loadGsi();
+function hashPass(s){
+  // simple non-cryptographic hash (demo; real security needs server-side hashing)
+  let h=0;for(let i=0;i<s.length;i++){h=((h<<5)-h+s.charCodeAt(i))|0}
+  return (h>>>0).toString(16)+'_'+s.length;
+}
+function getUsers(){
+  try{const raw=localStorage.getItem('neon_users');return raw?JSON.parse(raw):{}}catch(e){return {}}
+}
+function saveUser(email,data){
+  const users=getUsers();users[email]=data;
+  try{localStorage.setItem('neon_users',JSON.stringify(users))}catch(e){}
 }
 
-function loadGsi(){
-  return new Promise((resolve)=>{
-    if(typeof google!=='undefined'&&google.accounts){doGooglePrompt();return resolve(true)}
-    if(document.getElementById('gsiScript')){return resolve(false)}
-    const s=document.createElement('script');
-    s.id='gsiScript';
-    s.src='https://accounts.google.com/gsi/client';
-    s.onload=()=>{setTimeout(()=>{if(typeof google!=='undefined'&&google.accounts){doGooglePrompt();resolve(true)}else resolve(false)},400)};
-    s.onerror=()=>resolve(false);
-    document.head.appendChild(s);
-    // safety timeout if neither fires
-    setTimeout(()=>resolve(false),6000);
-  });
-}
-
-function doGooglePrompt(){
-  google.accounts.id.initialize({
-    client_id:G_CLIENT_ID,
-    callback:handleCredentialResponse,
-    auto_select:false,
-  });
-  google.accounts.id.prompt();
-}
-
-async function googleLogin(){
+function registerLogin(){
   gHideError();
-  const ok=await attemptGoogle();
-  if(ok)return;
-  // fallback: provider was blocked or gsi not loaded
-  gShowError('Google недоступен в этом окружении (блокировка/офлайн/песочница). Войдите без аккаунта — мессенджер всё равно работает.');
-  suggestAnon();
-}
+  const name=document.getElementById('regName').value.trim();
+  const email=document.getElementById('regEmail').value.trim().toLowerCase();
+  const pass=document.getElementById('regPass').value;
+  if(!name){gShowError('Введите имя');return}
+  if(!email){gShowError('Введите email');return}
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){gShowError('Введите корректный email');return}
+  if(pass.length<4){gShowError('Пароль минимум 4 символа');return}
 
-function handleCredentialResponse(resp){
-  try{
-    const payload=decodeJwt(resp.credential);
-    currentUser={name:payload.name||'Пользователь Google',email:payload.email||'',pic:payload.picture||'',provider:'google'};
-    localStorage.setItem('neon_user',JSON.stringify(currentUser));
-    finishLogin();
-  }catch(e){gShowError('Не удалось обработать вход Google: '+e.message)}
-}
-
-function decodeJwt(token){
-  const part=token.split('.')[1];
-  const padded=part.replace(/-/g,'+').replace(/_/g,'/');
-  const json=decodeURIComponent(escape(atob(padded)));
-  return JSON.parse(json);
-}
-
-function renderGoogleButton(){
-  if(typeof google==='undefined'||!google.accounts||!document.getElementById('googleBtn'))return;
-  google.accounts.id.initialize({client_id:G_CLIENT_ID,callback:handleCredentialResponse});
-  google.accounts.id.renderButton(document.getElementById('googleBtn'),{theme:'outline',size:'large',text:'continue_with',shape:'pill'});
+  const users=getUsers();
+  const existing=users[email];
+  if(existing){
+    if(existing.pass!==hashPass(pass)){gShowError('Неверный пароль для '+email);return}
+    currentUser={name:existing.name,email:email,pic:'',provider:'account'};
+  } else {
+    const rec={name:name,email:email,pass:hashPass(pass),created:Date.now()};
+    saveUser(email,rec);
+    currentUser={name:name,email:email,pic:'',provider:'account'};
+  }
+  try{localStorage.setItem('neon_user',JSON.stringify(currentUser))}catch(e){}
+  finishLogin();
+  toast(currentUser.email?'Добро пожаловать, '+currentUser.name+'!':'Аккаунт создан');
 }
 
 function anonLogin(){
@@ -1060,9 +1041,6 @@ function renderAvatar(){
     if(st)st.textContent=currentUser.email||('Гость · без аккаунта');
   }
 }
-function suggestAnon(){setTimeout(()=>{document.getElementById('anonHint')||(document.getElementById('googleBtn').insertAdjacentHTML('afterend',
-  '<div class="hint" id="anonHint" style="color:var(--text2);text-align:center">Продолжить без аккаунта — нажмите кнопку выше.</div>'))},300)}
-
 // ============ INIT ============
 function tick(){const d=new Date();document.getElementById('sbTime').textContent=d.getHours()+':'+String(d.getMinutes()).padStart(2,'0')}
 setInterval(tick,30000);tick();
@@ -1074,7 +1052,6 @@ updatePermSummary();
 if(!loadSession()){
   const l=document.getElementById('login');
   if(l)l.classList.add('active');
-  renderGoogleButton();
 } else {
   renderAvatar();
 }
