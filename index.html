@@ -1241,7 +1241,9 @@ function showProfile(){
     <div class="pro-avatar">${me.pic?`<img src="${me.pic}">`:init}</div>
     <div style="font-size:20px;font-weight:800">${me.name}</div>
     <div style="color:var(--text2);font-size:13px;margin-top:3px">${me.email||'гость (без аккаунта)'}</div>
-    <div style="color:var(--text2);font-size:12px;margin-top:2px">${me.provider==='account'?'зарегистрирован':me.provider==='anon'?'вошёл без аккаунта':'аккаунт'}</div>
+    ${me.bio?`<div style="color:var(--text);font-size:13px;margin-top:6px;max-width:260px;margin-left:auto;margin-right:auto">${esc(me.bio)}</div>`:''}
+    <div style="color:var(--text2);font-size:12px;margin-top:4px">${me.provider==='account'?'зарегистрирован':me.provider==='anon'?'вошёл без аккаунта':'аккаунт'}</div>
+    <button class="big-btn" style="margin-top:16px;max-width:220px;background:var(--panel2);color:var(--text)" onclick="editProfile()">✏️ Редактировать профиль</button>
   </div>
   <div class="s-section">Зарегистрированные пользователи (${keys.length})</div>`;
   if(!keys.length){html+=`<div style="text-align:center;color:var(--text2);padding:20px;font-size:13px">Пока никто не зарегистрирован.</div>`}
@@ -1252,6 +1254,51 @@ function showProfile(){
     html+=`<div class="member ${online}"><div class="avatar" style="background:var(--panel2)">${(u.name||'?').slice(0,1).toUpperCase()}</div><div class="m-info"><div class="m-name">${u.name}${you}</div><div class="m-email">${u.email}</div></div><span class="m-dot"></span></div>`;
   });
   area.innerHTML=html;area.scrollTop=0;
+}
+
+function editProfile(){
+  const me=currentUser?currentUser:{name:'Гость'};
+  const area=document.getElementById('msgArea');
+  area.innerHTML=`<div style="padding:8px 14px">
+    <div class="s-head" style="padding:8px 4px"><h2 style="font-size:20px">Редактировать профиль</h2></div>
+    <div style="text-align:center;margin:10px 0 16px">
+      <div class="pro-avatar" id="previewAva">${me.pic?`<img src="${me.pic}">`:(me.name||'Г').slice(0,2).toUpperCase()}</div>
+      <button class="icon-btn" style="background:var(--panel2);margin:8px auto 0" onclick="document.getElementById('picFile').click();return false">🖼 Выбрать фото</button>
+      <input type="file" id="picFile" accept="image/*,.png,.jpg,.jpeg,.gif,.webp" style="display:none" onchange="onPickPic(this)">
+    </div>
+    <div class="form-row"><label>Имя</label><input id="edName" value="${esc(me.name||'')}"></div>
+    <div class="form-row"><label>О себе</label><textarea id="edBio" rows="2" placeholder="Чем занимаетесь, что вас интересует…">${esc(me.bio||'')}</textarea></div>
+    <div style="display:flex;gap:10px;margin-top:8px">
+      <button class="big-btn" style="flex:1;background:var(--panel2);color:var(--text)" onclick="showProfile()">Отмена</button>
+      <button class="big-btn" style="flex:1" onclick="saveProfile()">Сохранить ✓</button>
+    </div>
+  </div>`;
+  area.scrollTop=0;
+  const inp=document.getElementById('edName');if(inp)inp.focus();
+}
+function onPickPic(f){
+  const file=f.files[0];if(!file)return;
+  const reader=new FileReader();
+  reader.onload=e=>{
+    const img=document.getElementById('previewAva');
+    if(img)img.innerHTML='<img src="'+e.target.result+'" alt="">';
+    window._newPic=e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+function saveProfile(){
+  const name=document.getElementById('edName').value.trim()||'Гость';
+  const bio=document.getElementById('edBio').value.trim();
+  const pic=window._newPic||(currentUser&&currentUser.pic)||'';
+  const email=currentUser?currentUser.email:'';
+  // update in-memory + session
+  currentUser={name:name,email:email||'',pic:pic,bio:bio,provider:currentUser?currentUser.provider:'anon'};
+  try{localStorage.setItem('neon_user',JSON.stringify(currentUser))}catch(e){}
+  // update the stored account record so it persists & shows everywhere
+  if(email){const users=getUsers();if(users[email]){users[email]={name:name,email:email,pass:users[email].pass,created:users[email].created,bio:bio,pic:pic};saveUser(email,users[email])}}
+  renderAvatar();
+  showProfile();
+  toast('Профиль обновлён');
 }
 
 // ============ INIT ============
