@@ -926,7 +926,7 @@ function renderProfileMini(){
   let html='';
   if(keys.length){
     html=`<div class="s-section" style="padding-top:6px">Аккаунты Neon (${keys.length})</div>`;
-    html+=keys.map(k=>{const u=users[k];const you=(u.email===currentUser&&u.email===currentUser.email)?'<span class="m-you">это вы</span>':'';return `<div class="member online" onclick="showProfile()"><div class="avatar" style="background:var(--panel2);width:38px;height:38px;font-size:15px">${(u.name||'?').slice(0,1).toUpperCase()}</div><div class="m-info"><div class="m-name">${u.name}${you}</div><div class="m-email">${u.email}</div></div><span class="m-dot"></span></div>`}).join('');
+    html+=keys.map(k=>{const u=users[k];const you=(u.email===currentUser&&u.email===currentUser.email)?'<span class="m-you">это вы</span>':'';return `<div class="member online" onclick="showScreen('scr-chat');showProfile('${u.email}')"><div class="avatar" style="background:var(--panel2);width:38px;height:38px;font-size:15px">${(u.name||'?').slice(0,1).toUpperCase()}</div><div class="m-info"><div class="m-name">${u.name}${you}</div><div class="m-email">${u.email}</div></div><span style="font-size:16px;color:var(--text2)">›</span></div>`}).join('');
   }
   html+=`<div class="s-section">Контакты</div>`+contacts.map(c=>`<div class="chat-row" onclick="openChat('${c.id}')">${avHTML(c)}<div class="chat-mid"><div class="chat-name">${c.name}</div><div class="chat-preview">${c.online?'в сети':'недавно'}</div></div><span style="font-size:18px;color:var(--text2)">💬</span></div>`).join('');
   el.innerHTML=html;
@@ -1183,7 +1183,7 @@ function showCommunityMembers(id){
   let html=`<div style="padding:8px 14px"><button class="big-btn" onclick="addMember('${id}')">＋ Пригласить по email</button></div><div style="padding:8px 0">`;
   (c.members||[]).forEach(m=>{
     const isYou=m.email&&currentUser&&m.email===currentUser.email;
-    html+=`<div class="member ${m.email?'online':''}"><div class="avatar" style="background:var(--panel2)">${(m.name||'?').slice(0,1).toUpperCase()}</div><div class="m-info"><div class="m-name">${m.name}${isYou?'<span class="m-you">это вы</span>':''} ${m.owner?'<span class="comm-tag">владелец</span>':''}</div><div class="m-email">${m.email||'гость'}</div></div><span class="m-dot"></span></div>`;
+    html+=`<div class="member ${m.email?'online':''}" ${m.email?`onclick="showScreen('scr-chat');showProfile('${m.email}')"`:''}><div class="avatar" style="background:var(--panel2)">${(m.name||'?').slice(0,1).toUpperCase()}</div><div class="m-info"><div class="m-name">${m.name}${isYou?'<span class="m-you">это вы</span>':''} ${m.owner?'<span class="comm-tag">владелец</span>':''}</div><div class="m-email">${m.email||'гость'}</div></div>${m.email?'<span style="font-size:16px;color:var(--text2)">›</span>':'<span class="m-dot"></span>'}</div>`;
   });
   html+='</div>';
   const area=document.getElementById('msgArea');
@@ -1230,28 +1230,37 @@ function openStory(id){
 }
 
 // ============ PROFILE / MEMBERS ============
-function showProfile(){
+function showProfile(email){
+  // open profile of a user by email; own = editable, others = view-only
   const me=currentUser?currentUser:{name:'Гость'};
-  const users=getUsers(); // registered accounts
-  const keys=Object.keys(users);
-  let av=document.querySelector('.avatar.me');
-  const init=(me.name||'Г').slice(0,2).toUpperCase();
+  const users=getUsers();
+  let target=null;
+  if(email){
+    const rec=users[email.toLowerCase()];
+    if(rec)target={name:rec.name,email:rec.email,pic:rec.pic||'',bio:rec.bio||'',provider:'account'};
+    else {for(const k in users){if(users[k].email===email.toLowerCase()){const u=users[k];target={name:u.name,email:u.email,pic:u.pic||'',bio:u.bio||'',provider:'account'};break}}}
+  }
+  const isSelf=email?((me.email||'').toLowerCase()===(email||'').toLowerCase()):true;
+  const person=target||me;
+  const init=(person.name||'Г').slice(0,2).toUpperCase();
   const area=document.getElementById('msgArea');
+  const changeTheir=isSelf?'<button class="big-btn" style="margin-top:16px;max-width:220px;background:var(--panel2);color:var(--text)" onclick="editProfile()">✏️ Редактировать профиль</button>':'';
+
   let html=`<div style="text-align:center;padding:26px 16px;background:var(--panel);margin:10px 14px;border-radius:16px">
-    <div class="pro-avatar">${me.pic?`<img src="${me.pic}">`:init}</div>
-    <div style="font-size:20px;font-weight:800">${me.name}</div>
-    <div style="color:var(--text2);font-size:13px;margin-top:3px">${me.email||'гость (без аккаунта)'}</div>
-    ${me.bio?`<div style="color:var(--text);font-size:13px;margin-top:6px;max-width:260px;margin-left:auto;margin-right:auto">${esc(me.bio)}</div>`:''}
-    <div style="color:var(--text2);font-size:12px;margin-top:4px">${me.provider==='account'?'зарегистрирован':me.provider==='anon'?'вошёл без аккаунта':'аккаунт'}</div>
-    <button class="big-btn" style="margin-top:16px;max-width:220px;background:var(--panel2);color:var(--text)" onclick="editProfile()">✏️ Редактировать профиль</button>
+    <div class="pro-avatar">${person.pic?`<img src="${person.pic}">`:init}</div>
+    <div style="font-size:20px;font-weight:800">${person.name}${isSelf?' <span class="m-you">это вы</span>':''}</div>
+    <div style="color:var(--text2);font-size:13px;margin-top:3px">${person.email||'гость (без аккаунта)'}</div>
+    ${person.bio?`<div style="color:var(--text);font-size:13px;margin-top:6px;max-width:260px;margin-left:auto;margin-right:auto">${esc(person.bio)}</div>`:''}
+    <div style="color:var(--text2);font-size:12px;margin-top:4px">${isSelf?(person.provider==='account'?'зарегистрирован':'аккаунт'):'пользователь Neon'}</div>
+    ${changeTheir}
   </div>
-  <div class="s-section">Зарегистрированные пользователи (${keys.length})</div>`;
-  if(!keys.length){html+=`<div style="text-align:center;color:var(--text2);padding:20px;font-size:13px">Пока никто не зарегистрирован.</div>`}
-  keys.forEach(k=>{
+  <div class="s-section">Зарегистрированные пользователи (${Object.keys(users).length})</div>`;
+  if(!Object.keys(users).length){html+=`<div style="text-align:center;color:var(--text2);padding:20px;font-size:13px">Пока никто не зарегистрирован.</div>`}
+  Object.keys(users).forEach(k=>{
     const u=users[k];
     const online=(u.email===me.email)?'online':'';
     const you=(u.email===me.email)?'<span class="m-you">это вы</span>':'';
-    html+=`<div class="member ${online}"><div class="avatar" style="background:var(--panel2)">${(u.name||'?').slice(0,1).toUpperCase()}</div><div class="m-info"><div class="m-name">${u.name}${you}</div><div class="m-email">${u.email}</div></div><span class="m-dot"></span></div>`;
+    html+=`<div class="member ${online}" onclick="showProfile('${u.email}')"><div class="avatar" style="background:var(--panel2)">${(u.name||'?').slice(0,1).toUpperCase()}</div><div class="m-info"><div class="m-name">${u.name}${you}</div><div class="m-email">${u.email}</div></div><span style="font-size:16px;color:var(--text2)">›</span></div>`;
   });
   area.innerHTML=html;area.scrollTop=0;
 }
