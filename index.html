@@ -299,10 +299,10 @@
     <div class="s-head" style="padding-top:10px"><h2>Neon</h2><div style="font-size:13px;color:var(--text2);margin-top:3px">Мессенджер · v3.0.0</div></div>
     <div class="s-section">Видео</div>
     <div class="setting-row" onclick="openVideoCircle()"><div class="set-icon" style="background:rgba(46,166,255,.15)">🖥</div><div style="flex:1"><div style="font-weight:600">Видео «Круги»</div><div style="font-size:12px;color:var(--text2)">Короткие видеосообщения 30 сек</div></div><span style="font-size:14px">→</span></div>
-    <div class="setting-row"><div class="set-icon" style="background:rgba(46,166,255,.15)">📺</div><div style="flex:1"><div style="font-weight:600">Neon TV</div><div style="font-size:12px;color:var(--text2)">Лента рекомендаций</div></div><span style="font-size:14px">→</span></div>
+    <div class="setting-row" onclick="openTV()"><div class="set-icon" style="background:rgba(46,166,255,.15)">📺</div><div style="flex:1"><div style="font-weight:600">Neon TV</div><div style="font-size:12px;color:var(--text2)" id="tvState">Лента рекомендаций</div></div><span style="font-size:14px">→</span></div>
     <div class="s-section">Оформление</div>
     <div class="setting-row"><div class="set-icon" style="background:rgba(255,255,255,.15)">🌙</div><div><div style="font-weight:600">Тёмная тема</div></div><button class="switch dark" onclick="this.classList.toggle('dark')"></button></div>
-    <div class="setting-row" onclick="showScreen('scr-chats')"><div class="set-icon" style="background:rgba(255,255,255,.15)">🎨</div><div><div style="font-weight:600">Акцентный цвет</div></div><span style="font-size:14px">→</span></div>
+    <div class="setting-row" onclick="openAccent()"><div class="set-icon" style="background:rgba(255,255,255,.15)">🎨</div><div><div style="font-weight:600">Акцентный цвет</div><div style="font-size:12px;color:var(--text2)" id="accentName">Голубой</div></div><span style="font-size:14px">→</span></div>
     <div class="s-section">Система</div>
     <div class="setting-row" onclick="togglePerm('open')"><div class="set-icon" style="background:rgba(46,166,255,.15)">🔐</div><div style="flex:1"><div style="font-weight:600">Разрешения браузера</div><div style="font-size:12px;color:var(--text2)" id="permSummary">Камера, микрофон, гео, экран</div></div><span style="font-size:14px">→</span></div>
     <div class="setting-row"><div class="set-icon" style="background:rgba(56,208,111,.15)">🔊</div><div style="flex:1"><div style="font-weight:600">Проверка микрофона</div><div style="font-size:12px;color:var(--text2)">Тест и наушников тоже</div></div><button class="icon-btn" onclick="testPeriph()">▶</button></div>
@@ -670,7 +670,7 @@ function sendMsg(){
   const comm=findComm(activeChatId);
   if(comm){
     const me=currentUser?currentUser:{name:'Я'};
-    (comm.messages=comm.messages||[]).push({who:me.name,t:'text',text:v,time:nowTime()});
+    (comm.messages=comm.messages||[]).push({who:me.name,out:true,t:'text',text:v,time:nowTime()});
     comm.preview=comm.messages[comm.messages.length-1].text;
     comm.lastTime=nowTime();
     saveComms();
@@ -741,7 +741,9 @@ function attachMsg(m){
   const comm=findComm(activeChatId);
   if(comm){
     const me=currentUser?currentUser:{name:'Я'};
-    (comm.messages=comm.messages||[]).push({who:me.name,t:'text',text:previewFor(m),time:nowTime()});
+    const rec={who:me.name,out:true,time:nowTime(),out:true};
+    Object.assign(rec,m);rec.out=true;rec.who=me.name;
+    (comm.messages=comm.messages||[]).push(rec);
     comm.preview=previewFor(m);comm.lastTime=nowTime();saveComms();
     renderCommunityMessages(comm);renderCommunities();
     toggleAttach('close');toast('Вложение отправлено в сообщество');return;
@@ -1053,8 +1055,63 @@ const PERMS=[
   {id:'geo',ico:'📍',name:'Геолокация',desc:'Отправка геопозиции'},
   {id:'screen',ico:'🖥',name:'Демонстрация экрана',desc:'Показ экрана/окна/вкладки'},
 ];
+
+// ============ ACCENT COLOR ============
+const ACCENTS=[{n:'Голубой',a:'#2ea6ff',a2:'#5cd3f7'},{n:'Фиолетовый',a:'#8a5cf6',a2:'#b38cff'},{n:'Розовый',a:'#f0599c',a2:'#ff8ab8'},{n:'Зелёный',a:'#38d06f',a2:'#7be8a3'},{n:'Оранжевый',a:'#f79e3b',a2:'#ffc37a'},{n:'Красный',a:'#f2564e',a2:'#ff7a6b'}];
+function loadAccent(){
+  try{
+    const raw=localStorage.getItem('neon_accent');
+    if(raw){const idx=parseInt(raw,10);if(ACCENTS[idx])applyAccent(idx,false)}
+  }catch(e){}
+}
+function applyAccent(idx,save){
+  const c=ACCENTS[idx];if(!c)return;
+  const r=document.documentElement.style;
+  r.setProperty('--accent',c.a);r.setProperty('--accent2',c.a2);
+  const nm=document.getElementById('accentName');if(nm)nm.textContent=c.n;
+  if(save){try{localStorage.setItem('neon_accent',String(idx))}catch(e){}}
+}
+function openAccent(){
+  const area=document.getElementById('msgArea');
+  let html=`<div style="padding:8px 14px">
+    <div class="s-head" style="padding:8px 4px"><h2 style="font-size:20px">Акцентный цвет</h2></div>
+    <div class="s-section">Выберите цвет оформления</div><div style="padding:8px 14px">`;
+  ACCENTS.forEach((ac,i)=>{
+    html+=`<div class="setting-row" onclick="applyAccent(${i},true);showScreen('scr-settings')"><div style="width:26px;height:26px;border-radius:50%;background:linear-gradient(135deg,${ac.a},${ac.a2});flex:none"></div><div style="flex:1;font-weight:600">${ac.n}</div><span style="font-size:14px">→</span></div>`;
+  });
+  html+='</div></div>';
+  area.innerHTML=html;area.scrollTop=0;
+}
+
+// ============ NEON TV ============
+const TV_FEED=[
+  {t:'Новости дня',cat:'Новости',v:'Краткие сводки главных событий за сутки',emo:'📰'},
+  {t:'Технологии и AI',cat:'Технологии',v:'Обзоры нейросетей и гаджетов',emo:'🤖'},
+  {t:'Музыка недели',cat:'Музыка',v:'Новые треки и плейлисты',emo:'🎵'},
+  {t:'Как найти напарника',cat:'Игры',v:'Подбор команды для игр',emo:'🎮'},
+  {t:'Советы по работе',cat:'Карьера',v:'Продуктивность и развитие',emo:'💼'},
+  {t:'Куда сходить',cat:'События',v:'Митапы, концерты, выставки',emo:'🎤'}
+];
+function openTV(){
+  const area=document.getElementById('msgArea');
+  const st=document.getElementById('tvState');if(st)st.textContent='Лента рекомендаций';
+  let html=`<div style="padding:8px 14px">
+    <div class="s-head" style="padding:8px 4px"><h2 style="font-size:20px">Neon TV</h2><div style="font-size:13px;color:var(--text2);margin-top:2px">Лента рекомендаций</div></div>
+    <div class="s-section">Рекомендуем посмотреть</div>`;
+  TV_FEED.forEach((x,i)=>{
+    html+=`<div class="comm-row" style="cursor:pointer" onclick="toast('${x.emo} «${x.t}» — скоро будет доступно')"><div class="comm-ava channel" style="background:linear-gradient(135deg,var(--accent),var(--violet))">${x.emo}</div>
+      <div class="chat-mid"><div class="chat-name">${x.t} <span class="comm-tag">${x.cat}</span></div><div class="comm-sub">${esc(x.v)}</div></div><span style="font-size:18px;color:var(--text2)">›</span></div>`;
+  });
+  html+='</div>';
+  area.innerHTML=html;area.scrollTop=0;
+}
 const permState={camera:'wait',mic:'wait',geo:'wait',screen:'wait'};
 const permError={};
+// persist granted permission state so you don't re-grant after reload
+function loadPermState(){
+  try{const raw=localStorage.getItem('neon_perms');if(raw){const o=JSON.parse(raw);Object.keys(o).forEach(k=>{if(k in permState)permState[k]=o[k]})}}catch(e){}
+}
+function savePermState(){try{localStorage.setItem('neon_perms',JSON.stringify(permState))}catch(e){}}
 
 function togglePerm(force){const p=document.getElementById('pop-perm');if(force==='close')p.classList.remove('active');else{p.classList.toggle('active');if(p.classList.contains('active')){checkContext();renderPerms()}}}
 
@@ -1138,7 +1195,7 @@ function requestPerm(id){
   const map={camera:requestCamera,mic:requestMic,geo:requestGeo,screen:requestScreen};
   if(map[id])map[id]();
 }
-function setPerm(id,st){permState[id]=st;updatePermSummary()}
+function setPerm(id,st){permState[id]=st;savePermState();updatePermSummary()}
 function updatePermSummary(){
   const el=document.getElementById('permSummary');if(!el)return;
   const ok=PERMS.filter(p=>permState[p.id]==='ok').length;
@@ -1463,7 +1520,19 @@ function renderCommunityMessages(c){
   let html='';
   if(!arr.length){
     html=`<div class="day-wrap"><span class="day-chip">Добро пожаловать в «${c.name}»</span></div>`;
-  } else {html=(c.messages?c.messages:[]).map(m=>msgBubble({who:m.who,out:m.who===me.name,t:'text',v:m.text,time:m.time})).join('')}
+  } else {
+    // preserve attachment types (photo/video/file/music/geo/event) via msgBubble
+    html=(c.messages||[]).map(m=>{
+      const out=m.out!=null?m.out:(m.who===me.name||m.out);
+      const msg=Object.assign({}, m);
+      msg.out=out;
+      msg.who=m.who||m.sender||'';
+      // non-text attachments store payload in dedicated fields; fall back to text
+      if(!msg.t)msg.t='text';
+      if(msg.t==='text'&&msg.text!=null)msg.v=msg.text;
+      return msgBubble(msg);
+    }).join('');
+  }
   area.innerHTML=html;area.scrollTop=area.scrollHeight;
 }
 function showCommunityMembers(id){
@@ -1773,6 +1842,8 @@ loadComms();
 loadStories();
 renderChats();renderContacts();renderStories();renderCommunities();
 rebuildAttach();
+loadAccent();
+loadPermState();
 updatePermSummary();
 
 // AUTH bootstrap: show login if no session
