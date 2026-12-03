@@ -519,6 +519,18 @@ function renderChats(filter='',tab='all'){
   let total=list.reduce((s,c)=>s+c.unread,0);
   document.getElementById('navUnread').textContent=total||'';
   let html=(tab==='calls')?callsHtml():pinnedRows(chats.filter(c=>c.pinned))+chats.filter(c=>!c.pinned).map(chatRow).join('');
+  // search people by @username / name
+  if(f&&tab==='all'){
+    const users=getUsers();
+    const q=f.replace(/^@/,'').toLowerCase();
+    const found=Object.values(users).filter(u=>u.user&&u.user.toLowerCase().includes(q)||u.name&&u.name.toLowerCase().includes(q));
+    if(found.length){
+      html=`<div class="pinned">Люди по запросу</div>`+found.map(u=>{
+        const ul=u.user?`@${esc(u.user)}`:'';
+        return `<div class="chat-row" onclick="showScreen('scr-chat');showProfile('${u.email}')"><div class="avatar" style="background:var(--panel2)">${(u.name||'?').slice(0,1).toUpperCase()}</div><div class="chat-mid"><div class="chat-name">${esc(u.name)} <span style="color:var(--accent2);font-size:12px">${ul}</span></div><div class="chat-preview">${esc(u.email)}</div></div><span style="font-size:16px;color:var(--text2)">›</span></div>`;
+      }).join('')+html;
+    }
+  }
   el.innerHTML=html||emptyState();
 }
 function pinnedRows(arr){return (arr.length?`<div class="pinned">Закреплённые</div>`+arr.map(chatRow).join(''):'')}
@@ -926,7 +938,7 @@ function renderProfileMini(){
   let html='';
   if(keys.length){
     html=`<div class="s-section" style="padding-top:6px">Аккаунты Neon (${keys.length})</div>`;
-    html+=keys.map(k=>{const u=users[k];const you=(u.email===currentUser&&u.email===currentUser.email)?'<span class="m-you">это вы</span>':'';return `<div class="member online" onclick="showScreen('scr-chat');showProfile('${u.email}')"><div class="avatar" style="background:var(--panel2);width:38px;height:38px;font-size:15px">${(u.name||'?').slice(0,1).toUpperCase()}</div><div class="m-info"><div class="m-name">${u.name}${you}</div><div class="m-email">${u.email}</div></div><span style="font-size:16px;color:var(--text2)">›</span></div>`}).join('');
+    html+=keys.map(k=>{const u=users[k];const you=(u.email===currentUser&&u.email===currentUser.email)?'<span class="m-you">это вы</span>':'';const ul=u.user?`@${esc(u.user)} · `:'';return `<div class="member online" onclick="showScreen('scr-chat');showProfile('${u.email}')"><div class="avatar" style="background:var(--panel2);width:38px;height:38px;font-size:15px">${(u.name||'?').slice(0,1).toUpperCase()}</div><div class="m-info"><div class="m-name">${u.name}${you}</div><div class="m-email">${ul}${u.email}</div></div><span style="font-size:16px;color:var(--text2)">›</span></div>`}).join('');
   }
   html+=`<div class="s-section">Контакты</div>`+contacts.map(c=>`<div class="chat-row" onclick="openChat('${c.id}')">${avHTML(c)}<div class="chat-mid"><div class="chat-name">${c.name}</div><div class="chat-preview">${c.online?'в сети':'недавно'}</div></div><span style="font-size:18px;color:var(--text2)">💬</span></div>`).join('');
   el.innerHTML=html;
@@ -1070,11 +1082,11 @@ function registerLogin(){
   const existing=users[email];
   if(existing){
     if(existing.pass!==hashPass(pass)){gShowError('Неверный пароль для '+email);return}
-    currentUser={name:existing.name,email:email,pic:'',provider:'account'};
+    currentUser={name:existing.name,email:email,pic:existing.pic||'',user:existing.user||'',bio:existing.bio||'',provider:'account'};
   } else {
-    const rec={name:name,email:email,pass:hashPass(pass),created:Date.now()};
+    const rec={name:name,email:email,pass:hashPass(pass),user:'',bio:'',pic:'',created:Date.now()};
     saveUser(email,rec);
-    currentUser={name:name,email:email,pic:'',provider:'account'};
+    currentUser={name:name,email:email,pic:'',user:'',bio:'',provider:'account'};
   }
   try{localStorage.setItem('neon_user',JSON.stringify(currentUser))}catch(e){}
   finishLogin();
@@ -1126,12 +1138,13 @@ function renderCommunities(tab){
   document.querySelectorAll('.comm-tab').forEach(b=>b.classList.toggle('active',b.dataset.c===currentCommunityTab));
   const el=document.getElementById('communityList');if(!el)return;
   const list=currentCommunityTab==='channels'?communities.channels:communities.groups;
+  const peopleWord=currentCommunityTab==='channels'?'подписчиков':'участников';
   let html='';
   if(!list.length){html=`<div style="text-align:center;color:var(--text2);padding:50px 20px;font-size:14px">Пока пусто.<br>Нажмите ✨, чтобы создать ${currentCommunityTab==='channels'?'канал':'группу'}.</div>`}
   else html=list.map(c=>{
     const tag=currentCommunityTab==='channels'?'<span class="comm-tag">Канал</span>':'<span class="comm-tag">Группа</span>';
     return `<div class="comm-row" onclick="openCommunity('${c.id}')"><div class="comm-ava ${currentCommunityTab==='channels'?'channel':'group'}">${c.init}</div>
-      <div class="chat-mid"><div class="chat-name">${c.name} ${tag}</div><div class="comm-sub">${c.members?c.members.length:'0'} участников · ${c.desc||''}</div></div>
+      <div class="chat-mid"><div class="chat-name">${c.name} ${tag}</div><div class="comm-sub">${c.members?c.members.length:'0'} ${peopleWord} · ${c.desc||''}</div></div>
       <span style="font-size:18px;color:var(--text2)">›</span></div>`;
   }).join('');
   el.innerHTML=html;
@@ -1179,27 +1192,51 @@ function renderCommunityMessages(c){
 function showCommunityMembers(id){
   const list=communities.channels.concat(communities.groups);
   const c=list.find(x=>x.id===id);if(!c)return;
-  const keys=Object.keys(getUsers());
-  let html=`<div style="padding:8px 14px"><button class="big-btn" onclick="addMember('${id}')">＋ Пригласить по email</button></div><div style="padding:8px 0">`;
+  const isChannel=c.kind==='channels';
+  const word=isChannel?'Подписчики':'Участники';
+  const btnTxt=isChannel?'＋ Добавить подписчика (email или @юзернейм)':'＋ Добавить участника (email или @юзернейм)';
+  let html=`<div style="padding:8px 14px"><button class="big-btn" onclick="addMember('${id}')">${btnTxt}</button></div>
+    <div class="s-section">${word} (${(c.members||[]).length})</div><div style="padding:8px 0">`;
   (c.members||[]).forEach(m=>{
     const isYou=m.email&&currentUser&&m.email===currentUser.email;
-    html+=`<div class="member ${m.email?'online':''}" ${m.email?`onclick="showScreen('scr-chat');showProfile('${m.email}')"`:''}><div class="avatar" style="background:var(--panel2)">${(m.name||'?').slice(0,1).toUpperCase()}</div><div class="m-info"><div class="m-name">${m.name}${isYou?'<span class="m-you">это вы</span>':''} ${m.owner?'<span class="comm-tag">владелец</span>':''}</div><div class="m-email">${m.email||'гость'}</div></div>${m.email?'<span style="font-size:16px;color:var(--text2)">›</span>':'<span class="m-dot"></span>'}</div>`;
+    const badge=m.owner?'<span class="comm-tag">владелец</span>':(m.admin?'<span class="comm-tag" style="background:rgba(46,166,255,.2);color:var(--accent)">админ</span>':'');
+    const ml=m.user?`@${esc(m.user)} · ${m.email||'гость'}`:(m.email||'гость');
+    html+=`<div class="member ${m.email?'online':''}" ${m.email?`onclick="showScreen('scr-chat');showProfile('${m.email}')"`:''}><div class="avatar" style="background:var(--panel2)">${(m.name||'?').slice(0,1).toUpperCase()}</div><div class="m-info"><div class="m-name">${m.name}${isYou?'<span class="m-you">это вы</span>':''} ${badge}</div><div class="m-email">${ml}</div></div>${m.email?'<span style="font-size:16px;color:var(--text2)">›</span>':'<span class="m-dot"></span>'}</div>`;
   });
+  // + admin actions
+  if(isAdmin(c))html+=`<div class="s-section">Администрирование</div><div style="padding:8px 14px">
+    <button class="big-btn" style="background:var(--panel2);color:var(--text);font-size:13px" onclick="toggleAdmin('${id}')">👔 Назначить/снять администратора</button>
+  </div>`;
   html+='</div>';
   const area=document.getElementById('msgArea');
   area.innerHTML=html;area.scrollTop=0;
 }
-function addMember(id){
-  const email=prompt('Email участника (должен быть зарегистрирован):');
-  if(!email)return;
-  const users=getUsers();
-  const acc=users[email.trim().toLowerCase()];
-  if(!acc){toast('Этот email не зарегистрирован в Neon');return}
+function isAdmin(c){const me=currentUser?currentUser:{};const m=(c.members||[]).find(x=>x.email&&me.email&&x.email===me.email);return m&&(m.owner||m.admin)}
+function toggleAdmin(id){
   const list=communities.channels.concat(communities.groups);
   const c=list.find(x=>x.id===id);if(!c)return;
-  if(c.members.find(m=>m.email===email.trim().toLowerCase())){toast('Уже участник');return}
-  c.members.push({name:acc.name,email:email.trim().toLowerCase(),owner:false});saveComms();
-  renderCommunities();showCommunityMembers(id);toast('Добавлено: '+acc.name);
+  const email=prompt('Email пользователя, которого назначить/снять администратором:');
+  if(!email)return;const e=email.trim().toLowerCase();
+  const m=(c.members||[]).find(x=>x.email===e);
+  if(!m){toast('Этот пользователь не состоит в сообществе');return}
+  if(m.owner){toast('Владельца нельзя снять с администрирования');return}
+  m.admin=!m.admin;saveComms();showCommunityMembers(id);
+  toast(m.admin?(m.name+' теперь админ'):(m.name+' больше не админ'));
+}
+function addMember(id){
+  const q=prompt('Email или @юзернейм (должен быть зарегистрирован):');
+  if(!q)return;
+  const users=getUsers();
+  const query=q.trim();
+  let acc=null;
+  if(query.startsWith('@')){const u=query.slice(1).toLowerCase();for(const k in users){if(users[k].user&&users[k].user.toLowerCase()===u){acc=users[k];break}}}
+  else {acc=users[query.toLowerCase()]||Object.values(users).find(u=>u.email===query.toLowerCase())}
+  if(!acc){toast('Пользователь не найден в Neon');return}
+  const list=communities.channels.concat(communities.groups);
+  const c=list.find(x=>x.id===id);if(!c)return;
+  if(c.members.find(m=>m.email===acc.email)){toast('Уже добавлен');return}
+  c.members.push({name:acc.name,email:acc.email,user:acc.user||'',owner:false,admin:false});saveComms();
+  renderCommunities();showCommunityMembers(id);toast('Добавлено: '+acc.name+(acc.user?' (@'+acc.user+')':''));
 }
 
 // ============ STORIES ============
@@ -1237,8 +1274,8 @@ function showProfile(email){
   let target=null;
   if(email){
     const rec=users[email.toLowerCase()];
-    if(rec)target={name:rec.name,email:rec.email,pic:rec.pic||'',bio:rec.bio||'',provider:'account'};
-    else {for(const k in users){if(users[k].email===email.toLowerCase()){const u=users[k];target={name:u.name,email:u.email,pic:u.pic||'',bio:u.bio||'',provider:'account'};break}}}
+    if(rec)target={name:rec.name,email:rec.email,pic:rec.pic||'',user:rec.user||'',bio:rec.bio||'',provider:'account'};
+    else {for(const k in users){if(users[k].email===email.toLowerCase()){const u=users[k];target={name:u.name,email:u.email,pic:u.pic||'',user:u.user||'',bio:u.bio||'',provider:'account'};break}}}
   }
   const isSelf=email?((me.email||'').toLowerCase()===(email||'').toLowerCase()):true;
   const person=target||me;
@@ -1249,6 +1286,7 @@ function showProfile(email){
   let html=`<div style="text-align:center;padding:26px 16px;background:var(--panel);margin:10px 14px;border-radius:16px">
     <div class="pro-avatar">${person.pic?`<img src="${person.pic}">`:init}</div>
     <div style="font-size:20px;font-weight:800">${person.name}${isSelf?' <span class="m-you">это вы</span>':''}</div>
+    ${person.user?`<div style="color:var(--accent2);font-size:14px;font-weight:600;margin-top:2px">@${esc(person.user)}</div>`:''}
     <div style="color:var(--text2);font-size:13px;margin-top:3px">${person.email||'гость (без аккаунта)'}</div>
     ${person.bio?`<div style="color:var(--text);font-size:13px;margin-top:6px;max-width:260px;margin-left:auto;margin-right:auto">${esc(person.bio)}</div>`:''}
     <div style="color:var(--text2);font-size:12px;margin-top:4px">${isSelf?(person.provider==='account'?'зарегистрирован':'аккаунт'):'пользователь Neon'}</div>
@@ -1260,7 +1298,8 @@ function showProfile(email){
     const u=users[k];
     const online=(u.email===me.email)?'online':'';
     const you=(u.email===me.email)?'<span class="m-you">это вы</span>':'';
-    html+=`<div class="member ${online}" onclick="showProfile('${u.email}')"><div class="avatar" style="background:var(--panel2)">${(u.name||'?').slice(0,1).toUpperCase()}</div><div class="m-info"><div class="m-name">${u.name}${you}</div><div class="m-email">${u.email}</div></div><span style="font-size:16px;color:var(--text2)">›</span></div>`;
+    const userline=u.user?`@${esc(u.user)} · `:'';
+    html+=`<div class="member ${online}" onclick="showProfile('${u.email}')"><div class="avatar" style="background:var(--panel2)">${(u.name||'?').slice(0,1).toUpperCase()}</div><div class="m-info"><div class="m-name">${u.name}${you}</div><div class="m-email">${userline}${u.email}</div></div><span style="font-size:16px;color:var(--text2)">›</span></div>`;
   });
   area.innerHTML=html;area.scrollTop=0;
 }
@@ -1276,6 +1315,7 @@ function editProfile(){
       <input type="file" id="picFile" accept="image/*,.png,.jpg,.jpeg,.gif,.webp" style="display:none" onchange="onPickPic(this)">
     </div>
     <div class="form-row"><label>Имя</label><input id="edName" value="${esc(me.name||'')}"></div>
+    <div class="form-row"><label>Юзернейм (для поиска, напр. @ivan)</label><input id="edUser" value="${esc(me.user||'')}" placeholder="@username"></div>
     <div class="form-row"><label>О себе</label><textarea id="edBio" rows="2" placeholder="Чем занимаетесь, что вас интересует…">${esc(me.bio||'')}</textarea></div>
     <div style="display:flex;gap:10px;margin-top:8px">
       <button class="big-btn" style="flex:1;background:var(--panel2);color:var(--text)" onclick="showProfile()">Отмена</button>
@@ -1297,14 +1337,16 @@ function onPickPic(f){
 }
 function saveProfile(){
   const name=document.getElementById('edName').value.trim()||'Гость';
+  const user=(document.getElementById('edUser')?document.getElementById('edUser').value.trim():'').replace(/^@/,'').replace(/\s/g,'').toLowerCase();
   const bio=document.getElementById('edBio').value.trim();
   const pic=window._newPic||(currentUser&&currentUser.pic)||'';
   const email=currentUser?currentUser.email:'';
+  if(user&&Object.values(getUsers()).some(x=>x.user&&x.user.toLowerCase()===user&&x.email!==email)){toast('@'+user+' уже занят');return}
   // update in-memory + session
-  currentUser={name:name,email:email||'',pic:pic,bio:bio,provider:currentUser?currentUser.provider:'anon'};
+  currentUser={name:name,email:email||'',pic:pic,user:user,bio:bio,provider:currentUser?currentUser.provider:'anon'};
   try{localStorage.setItem('neon_user',JSON.stringify(currentUser))}catch(e){}
   // update the stored account record so it persists & shows everywhere
-  if(email){const users=getUsers();if(users[email]){users[email]={name:name,email:email,pass:users[email].pass,created:users[email].created,bio:bio,pic:pic};saveUser(email,users[email])}}
+  if(email){const users=getUsers();if(users[email]){users[email]={name:name,email:email,pass:users[email].pass,created:users[email].created,user:user,bio:bio,pic:pic};saveUser(email,users[email])}}
   renderAvatar();
   showProfile();
   toast('Профиль обновлён');
