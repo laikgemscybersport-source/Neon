@@ -1173,11 +1173,44 @@ function openCommunity(id){
   const h=document.getElementById('chatHeader');
   h.innerHTML=`<button class="back-btn" onclick="closeChat()">‹</button>
     <div class="header-avatar" style="background:${c.kind==='channels'?'linear-gradient(135deg,var(--accent),var(--green))':'linear-gradient(135deg,var(--violet),var(--pink))'}">${c.init}</div>
-    <div class="header-mid"><div class="header-name">${c.name}</div><div class="header-status">${c.members.length} участников · создатель: ${owner?owner.name:'—'}</div></div>
+    <div class="header-mid"><div class="header-name">${c.name}</div><div class="header-status">${c.members.length} ${c.kind==='channels'?'подписчиков':'участников'} · создатель: ${owner?owner.name:'—'}</div></div>
     <button class="h-btn" onclick="showCommunityMembers('${c.id}')">👥</button>
-    <button class="h-btn" title="Ещё">⋮</button>`;
+    <button class="h-btn" title="Меню" onclick="openCommunityMenu('${c.id}')">⋮</button>`;
   showScreen('scr-chat');
   renderCommunityMessages(c);
+}
+function findComm(id){const list=communities.channels.concat(communities.groups);return list.find(x=>x.id===id)}
+function openCommunityMenu(id){
+  const c=findComm(id);if(!c)return;
+  const leaveWord=c.kind==='channels'?'Покинуть канал':'Покинуть группу';
+  const my=(c.members||[]).find(m=>m.email&&currentUser&&m.email===currentUser.email);
+  const canManage=my&&(my.owner||my.admin);
+  const area=document.getElementById('msgArea');
+  let html=`<div class="s-head" style="padding:14px"><button class="back-btn" onclick="renderCommunityMessages(findComm('${id}'))">‹</button><h2 style="font-size:18px;display:inline-block;margin:0 0 0 6px;vertical-align:middle">${esc(c.name)}</h2></div>
+    <div style="padding:0 14px">
+      ${canManage?`<div class="setting-row" onclick="editCommunity('${id}')"><div class="set-icon" style="background:rgba(46,166,255,.15)">✏️</div><div style="flex:1;font-weight:600">Редактировать ${c.kind==='channels'?'канал':'группу'}</div><span style="font-size:14px">→</span></div>`:''}
+      <div class="setting-row" onclick="showCommunityMembers('${id}')"><div class="set-icon" style="background:rgba(46,166,255,.15)">👥</div><div style="flex:1;font-weight:600">${c.kind==='channels'?'Подписчики':'Участники'}</div><span style="font-size:14px">→</span></div>
+      <div class="setting-row" onclick="leaveCommunity('${id}')"><div class="set-icon" style="background:rgba(246,80,80,.15)">🚪</div><div style="flex:1;font-weight:600;color:var(--red)">${leaveWord}</div><span style="font-size:14px">→</span></div>
+    </div>`;
+  area.innerHTML=html;area.scrollTop=0;
+}
+function editCommunity(id){
+  const c=findComm(id);if(!c)return;
+  const nameP=prompt('Название:',c.name);if(!nameP||!nameP.trim())return;
+  const descP=prompt('Описание (кратко):',c.desc||'')||'';
+  c.name=nameP.trim();c.init=nameP.trim().slice(0,1).toUpperCase();c.desc=descP;
+  saveComms();renderCommunities();
+  openCommunity(id);toast('Сохранено');
+}
+function leaveCommunity(id){
+  const c=findComm(id);if(!c)return;
+  if(!currentUser||!currentUser.email){toast('Войдите, чтобы выйти');return}
+  const me=c.members.find(m=>m.email===currentUser.email);
+  if(me&&me.owner){toast('Владелец не может покинуть сообщество. Передайте владение или удалите канал.');return}
+  c.members=c.members.filter(m=>m.email!==currentUser.email);
+  saveComms();renderCommunities();
+  closeChat();showScreen(currentCommunityTab==='channels'?'scr-communities':'scr-chats');
+  toast(c.kind==='channels'?'Вы покинули канал':'Вы покинули группу');
 }
 function renderCommunityMessages(c){
   const area=document.getElementById('msgArea');
@@ -1267,6 +1300,28 @@ function openStory(id){
 }
 
 // ============ PROFILE / MEMBERS ============
+var PRESETS={
+  'online':   {label:'в сети',     color:'var(--green)'},
+  'offline':  {label:'не в сети',  color:'var(--text2)'},
+  'inactive': {label:'не активен', color:'var(--orange)'},
+  'dnd':      {label:'не беспокоить',color:'var(--red)'},
+  'ghost':    {label:'невидимка',  color:'var(--violet)'}
+};
+function presenceOf(rec, me){ // rec may be user record or currentUser
+  const em=rec&&rec.email||''; const isMe=me&&em&&em===(me.email||'');
+  const st=rec&&rec.status||'online';
+  if(st==='ghost')return {label:'не в сети', color:'var(--text2)'};
+  if(isMe)return PRESETS[st]||PRESETS.online;
+  return PRESETS[st]||PRESETS.online;
+}
+function presenceHTML(st){
+  const p=PRESETS[st]||PRESETS.online;
+  return `<span style="color:${p.color}">● ${p.label}</span>`;
+}
+function statusOptions(sel){
+  return Object.keys(PRESETS).map(k=>{const p=PRESETS[k];return `<option value="${k}"${k===sel?' selected':''}>${p.label}</option>`}).join('');
+}
+
 function showProfile(email){
   // open profile of a user by email; own = editable, others = view-only
   const me=currentUser?currentUser:{name:'Гость'};
@@ -1282,11 +1337,14 @@ function showProfile(email){
   const init=(person.name||'Г').slice(0,2).toUpperCase();
   const area=document.getElementById('msgArea');
   const changeTheir=isSelf?'<button class="big-btn" style="margin-top:16px;max-width:220px;background:var(--panel2);color:var(--text)" onclick="editProfile()">✏️ Редактировать профиль</button>':'';
+  const st=person.status||'online';
+  const stHTML=presenceHTML(st);
 
   let html=`<div style="text-align:center;padding:26px 16px;background:var(--panel);margin:10px 14px;border-radius:16px">
     <div class="pro-avatar">${person.pic?`<img src="${person.pic}">`:init}</div>
     <div style="font-size:20px;font-weight:800">${person.name}${isSelf?' <span class="m-you">это вы</span>':''}</div>
     ${person.user?`<div style="color:var(--accent2);font-size:14px;font-weight:600;margin-top:2px">@${esc(person.user)}</div>`:''}
+    ${isSelf?'':`<div style="margin-top:3px;font-size:12px">${stHTML}</div>`}
     <div style="color:var(--text2);font-size:13px;margin-top:3px">${person.email||'гость (без аккаунта)'}</div>
     ${person.bio?`<div style="color:var(--text);font-size:13px;margin-top:6px;max-width:260px;margin-left:auto;margin-right:auto">${esc(person.bio)}</div>`:''}
     <div style="color:var(--text2);font-size:12px;margin-top:4px">${isSelf?(person.provider==='account'?'зарегистрирован':'аккаунт'):'пользователь Neon'}</div>
@@ -1317,6 +1375,7 @@ function editProfile(){
     <div class="form-row"><label>Имя</label><input id="edName" value="${esc(me.name||'')}"></div>
     <div class="form-row"><label>Юзернейм (для поиска, напр. @ivan)</label><input id="edUser" value="${esc(me.user||'')}" placeholder="@username"></div>
     <div class="form-row"><label>О себе</label><textarea id="edBio" rows="2" placeholder="Чем занимаетесь, что вас интересует…">${esc(me.bio||'')}</textarea></div>
+    <div class="form-row"><label>Статус присутствия</label><select id="edStatus" class="lf-in" style="width:100%">${statusOptions(me.status||'online')}</select></div>
     <div style="display:flex;gap:10px;margin-top:8px">
       <button class="big-btn" style="flex:1;background:var(--panel2);color:var(--text)" onclick="showProfile()">Отмена</button>
       <button class="big-btn" style="flex:1" onclick="saveProfile()">Сохранить ✓</button>
@@ -1339,14 +1398,15 @@ function saveProfile(){
   const name=document.getElementById('edName').value.trim()||'Гость';
   const user=(document.getElementById('edUser')?document.getElementById('edUser').value.trim():'').replace(/^@/,'').replace(/\s/g,'').toLowerCase();
   const bio=document.getElementById('edBio').value.trim();
+  const st1=document.getElementById('edStatus')?document.getElementById('edStatus').value:'online';
   const pic=window._newPic||(currentUser&&currentUser.pic)||'';
   const email=currentUser?currentUser.email:'';
   if(user&&Object.values(getUsers()).some(x=>x.user&&x.user.toLowerCase()===user&&x.email!==email)){toast('@'+user+' уже занят');return}
   // update in-memory + session
-  currentUser={name:name,email:email||'',pic:pic,user:user,bio:bio,provider:currentUser?currentUser.provider:'anon'};
+  currentUser={name:name,email:email||'',pic:pic,user:user,bio:bio,status:st1,provider:currentUser?currentUser.provider:'anon'};
   try{localStorage.setItem('neon_user',JSON.stringify(currentUser))}catch(e){}
   // update the stored account record so it persists & shows everywhere
-  if(email){const users=getUsers();if(users[email]){users[email]={name:name,email:email,pass:users[email].pass,created:users[email].created,user:user,bio:bio,pic:pic};saveUser(email,users[email])}}
+  if(email){const users=getUsers();if(users[email]){users[email]={name:name,email:email,pass:users[email].pass,created:users[email].created,user:user,bio:bio,pic:pic,status:st1};saveUser(email,users[email])}}
   renderAvatar();
   showProfile();
   toast('Профиль обновлён');
