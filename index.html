@@ -412,6 +412,15 @@
 
 <!-- ===== PERMISSIONS ===== -->
 <div class="pop" id="pop-perm">
+
+<!-- ===== SHARE OVERLAY (screen demo) ===== -->
+<div id="shareOverlay" style="display:none;position:absolute;inset:0;z-index:65;background:#000;flex-direction:column">
+  <div style="display:flex;align-items:center;gap:10px;padding:12px 14px;color:#fff">
+    <span style="font-weight:700;flex:1">🖥 Демонстрация экрана</span>
+    <button id="shareStop" style="background:var(--red);color:#fff;border:none;border-radius:12px;padding:8px 14px;font-weight:700">Завершить</button>
+  </div>
+  <video id="shareVideo" autoplay playsinline muted style="flex:1;width:100%;background:#000;object-fit:contain"></video>
+</div>
   <div class="pop-head"><h3>Разрешения браузера</h3><button class="back-btn" onclick="togglePerm('close')">✕</button></div>
   <div class="pop-scroll">
     <p style="color:var(--text2);font-size:13px;line-height:1.5;margin:0 0 12px">Neon использует возможности устройства. Нажмите «Разрешить» у нужного пункта — браузер покажет свой запрос. Разрешить всё — один запрос микрофона + камеры, затем гео и экран.</p>
@@ -914,18 +923,39 @@ function outline(ins,outs){
 }
 function testPeriph(){toggleCam('close');toast('Тест периферии: выберите устройства в попапе браузера (микрофон/наушники). Сейчас проверим…');detectPeriph()}
 
-// screen share message (from chat header)
+// screen share message (from chat header) — works on phone/tablet/desktop,
+// keeps the stream in a fullscreen viewer (portrait/landscape friendly)
 async function shareScreen(){
   if(!activeChatId)return;
   if(needPerm('screen'))return;
   try{
-    const s=await navigator.mediaDevices.getDisplayMedia({video:true});
+    const s=await navigator.mediaDevices.getDisplayMedia({video:true,audio:false});
     const t=s.getVideoTracks()[0];
-    t.onended=()=>s.getTracks().forEach(x=>x.stop());
-    const c=chats.find(x=>x.id===activeChatId);
-    addToday(c).m.push({who:'',out:true,t:'screen',v:'Демонстрация экрана',time:nowTime()});
-    c.preview='🖥 Демонстрация экрана';renderMsgs(c);
-    t.stop();
+    // fullscreen share viewer
+    const ov=document.getElementById('shareOverlay');
+    ov.style.display='flex';
+    const v=document.getElementById('shareVideo');
+    v.srcObject=s;await v.play();
+    const stopNow=()=>{
+      try{const vv=document.getElementById('shareVideo');if(vv.srcObject)vv.srcObject=null}catch(e){}
+      s.getTracks().forEach(x=>x.stop());
+      ov.style.display='none';
+    };
+    t.onended=stopNow;
+    document.getElementById('shareStop').onclick=stopNow;
+    // after a short preview, also record a snapshot into chat
+    setTimeout(()=>{
+      try{
+        const cv=document.createElement('canvas');
+        cv.width=v.videoWidth||320;cv.height=v.videoHeight||240;
+        cv.getContext('2d').drawImage(v,0,0,cv.width,cv.height);
+        const uri=cv.toDataURL('image/jpeg',0.7);
+        const c=chats.find(x=>x.id===activeChatId);
+        addToday(c).m.push({who:'',out:true,t:'image',src:uri,v:'🖥 Снимок экрана (демонстрация)',time:nowTime()});
+        c.preview='🖥 Демонстрация экрана';renderMsgs(c);
+      }catch(e){}
+    },1200);
+    return stopNow;
   }catch(e){toast('Демонстрация экрана не запущена: '+e.message)}
 }
 
@@ -1143,8 +1173,8 @@ function renderCommunities(tab){
   if(!list.length){html=`<div style="text-align:center;color:var(--text2);padding:50px 20px;font-size:14px">Пока пусто.<br>Нажмите ✨, чтобы создать ${currentCommunityTab==='channels'?'канал':'группу'}.</div>`}
   else html=list.map(c=>{
     const tag=currentCommunityTab==='channels'?'<span class="comm-tag">Канал</span>':'<span class="comm-tag">Группа</span>';
-    return `<div class="comm-row" onclick="openCommunity('${c.id}')"><div class="comm-ava ${currentCommunityTab==='channels'?'channel':'group'}">${c.init}</div>
-      <div class="chat-mid"><div class="chat-name">${c.name} ${tag}</div><div class="comm-sub">${c.members?c.members.length:'0'} ${peopleWord} · ${c.desc||''}</div></div>
+    return `<div class="comm-row" onclick="openCommunity('${c.id}')">${c.pic?`<div class="comm-ava ${currentCommunityTab==='channels'?'channel':'group'}"><img src="${c.pic}" style="width:100%;height:100%;object-fit:cover" alt=""></div>`:`<div class="comm-ava ${currentCommunityTab==='channels'?'channel':'group'}">${c.init}</div>`}
+      <div class="chat-mid"><div class="chat-name">${c.name} ${tag}</div><div class="comm-sub">${c.members?c.members.length:'0'} ${peopleWord} · ${esc(c.desc||'')}</div></div>
       <span style="font-size:18px;color:var(--text2)">›</span></div>`;
   }).join('');
   el.innerHTML=html;
@@ -1171,8 +1201,9 @@ function openCommunity(id){
   // open as a conversation-like screen
   activeChatId=id;
   const h=document.getElementById('chatHeader');
+  const gd=()=>c.kind==='channels'?'linear-gradient(135deg,var(--accent),var(--green))':'linear-gradient(135deg,var(--violet),var(--pink))';
   h.innerHTML=`<button class="back-btn" onclick="closeChat()">‹</button>
-    <div class="header-avatar" style="background:${c.kind==='channels'?'linear-gradient(135deg,var(--accent),var(--green))':'linear-gradient(135deg,var(--violet),var(--pink))'}">${c.init}</div>
+    ${c.pic?`<div class="header-avatar"><img src="${c.pic}" style="width:100%;height:100%;border-radius:50%;object-fit:cover" alt=""></div>`:`<div class="header-avatar" style="background:${gd()}">${c.init}</div>`}
     <div class="header-mid"><div class="header-name">${c.name}</div><div class="header-status">${c.members.length} ${c.kind==='channels'?'подписчиков':'участников'} · создатель: ${owner?owner.name:'—'}</div></div>
     <button class="h-btn" onclick="showCommunityMembers('${c.id}')">👥</button>
     <button class="h-btn" title="Меню" onclick="openCommunityMenu('${c.id}')">⋮</button>`;
@@ -1196,11 +1227,45 @@ function openCommunityMenu(id){
 }
 function editCommunity(id){
   const c=findComm(id);if(!c)return;
-  const nameP=prompt('Название:',c.name);if(!nameP||!nameP.trim())return;
-  const descP=prompt('Описание (кратко):',c.desc||'')||'';
-  c.name=nameP.trim();c.init=nameP.trim().slice(0,1).toUpperCase();c.desc=descP;
+  const area=document.getElementById('msgArea');
+  const word=c.kind==='channels'?'канал':'группу';
+  area.innerHTML=`<div style="padding:8px 14px">
+    <div class="s-head" style="padding:8px 4px"><h2 style="font-size:20px">Редактировать ${esc(c.name)}</h2></div>
+    <div style="text-align:center;margin:12px 0 16px">
+      <div class="pro-avatar" id="commAva" style="border-radius:18px">${c.pic?`<img src="${c.pic}" alt="">`:(c.init||'?')}</div>
+      <button class="icon-btn" style="background:var(--panel2);margin:8px auto 0" onclick="document.getElementById('commPic').click();return false">🖼 Выбрать аватар</button>
+      <input type="file" id="commPic" accept="image/*,.png,.jpg,.jpeg,.gif,.webp" style="display:none" onchange="onPickCommPic(this)">
+    </div>
+    <div class="form-row"><label>Название</label><input id="commName" value="${esc(c.name)}"></div>
+    <div class="form-row"><label>Описание</label><textarea id="commDesc" rows="2">${esc(c.desc||'')}</textarea></div>
+    <div style="display:flex;gap:10px;margin-top:8px">
+      <button class="big-btn" style="flex:1;background:var(--panel2);color:var(--text)" onclick="openCommunityMenu('${id}')">Отмена</button>
+      <button class="big-btn" style="flex:1" onclick="saveCommunity('${id}')">Сохранить ✓</button>
+    </div>
+  </div>`;
+  area.scrollTop=0;window._commPic=null;
+}
+window._commPic=null;
+function onPickCommPic(f){
+  const file=f.files[0];if(!file)return;
+  const reader=new FileReader();
+  reader.onload=e=>{
+    window._commPic=e.target.result;
+    const el=document.getElementById('commAva');
+    if(el)el.innerHTML='<img src="'+e.target.result+'" style="width:100%;height:100%;object-fit:cover" alt="">';
+  };
+  reader.readAsDataURL(file);
+}
+function saveCommunity(id){
+  const c=findComm(id);if(!c)return;
+  const name=document.getElementById('commName').value.trim();
+  const desc=document.getElementById('commDesc').value.trim();
+  const pic=window._commPic||c.pic||'';
+  if(!name){toast('Введите название');return}
+  c.name=name;c.init=name.slice(0,1).toUpperCase();c.desc=desc;c.pic=pic;
   saveComms();renderCommunities();
-  openCommunity(id);toast('Сохранено');
+  openCommunity(id);
+  toast('Сохранено'+(pic?' (+аватар)':''));
 }
 function leaveCommunity(id){
   const c=findComm(id);if(!c)return;
@@ -1274,29 +1339,102 @@ function addMember(id){
 
 // ============ STORIES ============
 let stories=[];
+const STORY_TTL=[{h:24,l:'24 часа'},{h:32,l:'32 часа'},{h:46,l:'46 часов'},{h:52,l:'52 часа'}];
+function storyDeadline(h){return Date.now()+h*3600*1000}
 function renderStories(){
   const el=document.getElementById('storiesBar');if(!el)return;
   const me=currentUser?currentUser:{name:'Я'};
+  // expire old stories
+  const now=Date.now();
+  const before=stories.length;
+  stories=stories.filter(s=>!s.expires||s.expires>now);
+  if(stories.length!==before&&!document.getElementById('storiesBar').dataset.lock){}
   const items=[{id:'mine',name:'Моя',mine:true}].concat(stories);
   el.innerHTML=items.map(s=>{
-    if(s.mine)return `<div class="story mine" onclick="addStory()"><div class="s-ring"><div class="s-ava" style="font-size:22px">+</div></div><div class="s-name">Моя история</div></div>`;
+    if(s.mine)return `<div class="story mine" onclick="addStory()"><div class="s-ring"><div class="s-ava" style="font-size:22px">➕</div></div><div class="s-name">Моя история</div></div>`;
     const viewed=s.viewed?' viewed':'';
-    const pic=s.pic?`<img src="${s.pic}" alt="">`:(s.name||'?').slice(0,1).toUpperCase();
-    return `<div class="story${viewed}" onclick="openStory('${s.id}')"><div class="s-ring"><div class="s-ava">${pic}</div></div><div class="s-name">${s.name}</div></div>`;
+    const thumb=s.pic?`<img src="${s.pic}" alt="">`:((s.preview)?`<img src="${s.preview}" alt="">`:(s.name||'?').slice(0,1).toUpperCase());
+    const hours=Math.max(0,Math.ceil(((s.expires||Date.now())-now)/3600000));
+    const ttlTag=s.kind?`<span style="display:block;font-size:9px;color:var(--red)">${hours}ч</span>`:'';
+    return `<div class="story${viewed}" onclick="openStory('${s.id}')"><div class="s-ring"><div class="s-ava">${thumb}</div></div><div class="s-name">${s.name}${ttlTag}</div></div>`;
   }).join('');
 }
 function addStory(){
-  const text=prompt('Что у вас нового?');
-  if(!text)return;
   const me=currentUser?currentUser:{name:'Я'};
-  stories.unshift({id:'s'+Date.now(),name:me.name,text,time:nowTime(),mine:true});
-  renderStories();
-  toast('История опубликована');
+  if(!currentUser||!currentUser.email){toast('Войдите в аккаунт, чтобы публиковать истории');return}
+  const area=document.getElementById('msgArea');
+  area.innerHTML=`<div style="padding:8px 14px">
+    <div class="s-head" style="padding:8px 4px"><h2 style="font-size:20px">Новая история</h2></div>
+    <div style="text-align:center;margin:14px 0">
+      <div style="width:150px;height:210px;margin:0 auto;border-radius:18px;background:var(--panel2);overflow:hidden;display:flex;align-items:center;justify-content:center" id="stPreview">
+        <span style="color:var(--text2);font-size:13px">Фото или видео</span>
+      </div>
+      <div style="display:flex;gap:10px;justify-content:center;margin-top:14px">
+        <button class="g-btn anon" style="max-width:150px" onclick="document.getElementById('stFile').click();return false">🖼 Фото</button>
+        <button class="g-btn anon" style="max-width:150px" onclick="document.getElementById('stFile').accept='video/*,.mp4,.webm,.mov';document.getElementById('stFile').click();return false">🎬 Видео</button>
+      </div>
+      <input type="file" id="stFile" accept="image/*,.png,.jpg,.jpeg,.gif,.webp,video/*,.mp4,.webm,.mov" style="display:none" onchange="onPickStory(this)">
+    </div>
+    <div class="form-row"><label>Текст (необязательно)</label><input id="stText" placeholder="Добавить подпись…"></div>
+    <div class="form-row"><label>Срок публикации</label><select id="stTtl" class="lf-in" style="width:100%">${STORY_TTL.map(t=>`<option value="${t.h}">${t.l}</option>`).join('')}</select></div>
+    <div class="form-row"><label>Кому показывать</label>
+      <select id="stAud" class="lf-in" style="width:100%">
+        <option value="all">Все</option><option value="contacts">Только контакты</option><option value="me">Только я</option>
+      </select>
+    </div>
+    <div style="display:flex;gap:10px;margin-top:8px">
+      <button class="big-btn" style="flex:1;background:var(--panel2);color:var(--text)" onclick="showScreen('scr-chats');renderStories()">Отмена</button>
+      <button class="big-btn" style="flex:1" onclick="publishStory()">Опубликовать ➤</button>
+    </div>
+  </div>`;
+  area.scrollTop=0;window._storyMedia=null;
+}
+window._storyMedia=null;window._storyType='';
+function onPickStory(f){
+  const file=f.files[0];if(!file)return;
+  const type=/video/i.test(file.type)||/\.(mp4|webm|mov)$/i.test(file.name)?'video':'image';
+  const reader=new FileReader();
+  reader.onload=e=>{
+    window._storyMedia=e.target.result;window._storyType=type;
+    const box=document.getElementById('stPreview');
+    if(!box)return;
+    box.innerHTML=type==='video'?`<video src="${e.target.result}" style="width:100%;height:100%;object-fit:cover"></video>`:`<img src="${e.target.result}" style="width:100%;height:100%;object-fit:cover">`;
+  };
+  reader.readAsDataURL(file);
+}
+function publishStory(){
+  if(!currentUser)return;
+  const ttl=parseInt(document.getElementById('stTtl').value,10)||24;
+  const text=document.getElementById('stText').value.trim();
+  const aud=document.getElementById('stAud').value;
+  const media=window._storyMedia||'';
+  const type=window._storyType||'text';
+  if(!media&&!text){toast('Добавьте фото/видео или текст');return}
+  const me=currentUser;
+  const s={id:'s'+Date.now(),name:me.name,email:me.email,time:nowTime(),ttl,aud,expires:storyDeadline(ttl)};
+  if(type==='video'){s.video=media;s.kind='video';s.preview=''}
+  else if(type==='image'){s.pic=media;s.kind='image'}
+  else {s.text=text;s.kind='text'}
+  if(text)s.caption=text;
+  stories.unshift(s);renderStories();
+  showScreen('scr-chats');
+  toast('История опубликована на '+(ttl>=24?ttl+' ч':'')+(text?' · «'+text.slice(0,20)+'»':''));
 }
 function openStory(id){
   const s=stories.find(x=>x.id===id);if(!s)return;
   s.viewed=true;renderStories();
-  toast('История: '+s.name+' — '+s.text);
+  const body=s.kind==='video'?`<video src="${s.video}" autoplay controls playsinline style="width:100%;max-width:320px;max-height:46vh;border-radius:14px;background:#000"></video>`:(s.pic?`<img src="${s.pic}" style="width:auto;max-width:320px;max-height:46vh;border-radius:14px">`:'');
+  const hours=Math.max(0,Math.ceil(((s.expires||Date.now())-Date.now())/3600000));
+  const addr=s.name||'пользователь';
+  const media=document.getElementById('msgArea');
+  media.innerHTML=`<div style="text-align:center;padding:20px">
+    <div style="margin-bottom:12px;font-weight:700;color:var(--text)">История · ${addr}</div>
+    ${body}
+    ${s.caption?`<div style="margin-top:12px;font-size:15px;color:var(--text)">${esc(s.caption)}</div>`:''}
+    <div style="margin-top:12px;font-size:12px;color:var(--text2)">Останется доступной ещё ${hours} ч</div>
+    <button class="big-btn" style="margin-top:16px;max-width:220px;background:var(--panel2);color:var(--text)" onclick="showScreen('scr-chats');renderStories()">Закрыть</button>
+  </div>`;
+  media.scrollTop=0;
 }
 
 // ============ PROFILE / MEMBERS ============
