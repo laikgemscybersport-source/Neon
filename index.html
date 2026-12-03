@@ -100,6 +100,44 @@
   .nav-item .ndot{position:absolute;top:-1px;right:-7px;min-width:15px;height:15px;border-radius:8px;background:var(--red);color:#fff;font-size:9.5px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 3px}
   .nav-item.active{color:var(--accent)}.nav-item.active .ni{border-bottom:2px solid var(--accent)}
 
+  /* stories */
+  .stories{flex:none;display:flex;gap:12px;padding:10px 14px 12px;overflow-x:auto;-webkit-overflow-scrolling:touch;border-bottom:1px solid var(--line);background:var(--bg)}
+  .stories::-webkit-scrollbar{width:0;height:0}
+  .story{flex:none;text-align:center;width:62px;cursor:pointer}
+  .story .s-ring{width:60px;height:60px;border-radius:50%;padding:3px;background:conic-gradient(var(--accent),var(--accent2),var(--violet),var(--accent));margin:0 auto 5px;display:flex;align-items:center;justify-content:center}
+  .story.viewed .s-ring{background:var(--line)}
+  .story .s-ava{width:54px;height:54px;border-radius:50%;background:var(--panel2);display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;color:#fff;position:relative;overflow:hidden}
+  .story .s-ava img{width:100%;height:100%;object-fit:cover}
+  .story .s-name{font-size:11px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .story.mine .s-ava{border:2px solid var(--bg)}
+  .story.mine .s-ava:after{content:"+";position:absolute;right:-2px;bottom:-2px;width:18px;height:18px;border-radius:50%;background:var(--accent);color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid var(--bg)}
+
+  /* communities (channels/groups) */
+  .comm-tabs{display:flex;gap:6px;padding:12px 14px 6px}
+  .comm-tab{flex:1;text-align:center;padding:9px 0;border-radius:12px;font-size:13px;font-weight:600;color:var(--text2);background:var(--panel);transition:.2s}
+  .comm-tab.active{background:var(--accent);color:#fff}
+  .comm-head{display:flex;align-items:center;gap:10px;padding:4px 14px 4px}
+  .comm-head h3{margin:0;flex:1;font-size:18px}
+  .comm-icon{width:38px;height:38px;border-radius:12px;background:var(--panel2);display:flex;align-items:center;justify-content:center;font-size:18px}
+  .comm-row{display:flex;gap:12px;align-items:center;padding:10px;border-radius:14px;cursor:pointer;transition:background .15s}
+  .comm-row:active{background:var(--panel)}
+  .comm-ava{width:46px;height:46px;border-radius:12px;flex:none;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:17px;color:#fff}
+  .comm-ava.channel{background:linear-gradient(135deg,var(--accent),var(--green))}
+  .comm-ava.group{background:linear-gradient(135deg,var(--violet),var(--pink))}
+  .comm-tag{font-size:10px;font-weight:700;padding:1px 6px;border-radius:8px;background:var(--panel2);color:var(--text2);text-transform:uppercase;letter-spacing:.4px}
+  .comm-sub{font-size:12px;color:var(--text2);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  /* profile / members */
+  .member{display:flex;align-items:center;gap:12px;padding:10px 16px}
+  .member .m-dot{width:9px;height:9px;border-radius:50%;background:var(--line);flex:none}
+  .member.online .m-dot{background:var(--green)}
+  .member .m-info{flex:1;min-width:0}
+  .member .m-name{font-weight:600;font-size:14px}
+  .member .m-email{font-size:12px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .member .m-you{font-size:10px;color:var(--accent);font-weight:700;margin-left:6px}
+  .pro-avatar{width:74px;height:74px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--violet));display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:800;color:#fff;margin:0 auto 12px;overflow:hidden}
+  .pro-avatar img{width:100%;height:100%;object-fit:cover}
+
   .s-head{padding:18px 18px 12px}.s-head h2{margin:0;font-size:22px;font-weight:800}
   .s-section{font-size:12px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.6px;padding:14px 16px 6px}
   .setting-row{display:flex;align-items:center;gap:13px;padding:13px 16px;cursor:pointer}.setting-row:active{background:var(--panel)}
@@ -192,23 +230,45 @@
       <button class="tab active" data-t="all" onclick="setTab(this,'all')">Все</button>
       <button class="tab" data-t="unread" onclick="setTab(this,'unread')">Непрочитанные</button>
       <button class="tab" data-t="calls" onclick="setTab(this,'calls')">Звонки</button>
+      <button class="tab" data-t="comm" onclick="setTab(this,'comm')">Сообщества</button>
     </div>
+    <div class="stories" id="storiesBar"></div>
     <div class="scroll" id="chatList"></div>
   </div>
 
   <!-- ===== CONTACTS ===== -->
   <div class="screen" id="scr-contacts">
-    <div class="s-head" style="display:flex;align-items:center;gap:8px;padding-top:10px">
-      <button class="back-btn" onclick="showScreen('scr-chats')">‹</button><h2 style="font-size:20px;margin:0">Контакты</h2></div>
-    <div class="contact mega" style="display:flex;gap:14px;align-items:center;padding:8px 16px 14px">
-      <div class="avatar" style="background:linear-gradient(135deg,var(--violet),var(--pink))">АД</div>
-      <div><div style="font-weight:700;font-size:16px">Александр Деев</div><div style="font-size:13px;color:var(--text2)">Мой профиль · +7 900 000-00-01</div></div></div>
-    <div class="s-section">Телефонная книга</div>
+<div class="s-head" style="display:flex;align-items:center;gap:8px;padding-top:10px">
+      <button class="back-btn" onclick="showScreen('scr-chats')">‹</button><h2 style="font-size:20px;margin:0">Профиль</h2></div>
+    <div class="contact mega" style="display:flex;gap:14px;align-items:center;padding:8px 16px 14px;cursor:pointer" onclick="showProfile()">
+      <div class="avatar me" style="background:linear-gradient(135deg,var(--violet),var(--pink));width:58px;height:58px;font-size:22px">АД</div>
+      <div><div style="font-weight:700;font-size:16px">Профиль</div><div style="font-size:13px;color:var(--text2)">Открыть мой профиль</div></div>
+      <span style="font-size:18px;color:var(--text2);margin-left:auto">›</span></div>
+    <div class="s-section">Зарегистрированные пользователи</div>
     <div class="scroll" id="contactList" style="padding-top:0"></div>
     <div class="navbar">
-      <button class="nav-item active" data-nav="chats" onclick="showScreen('scr-chats')"><span class="ni">💬</span>Чаты</button>
-      <button class="nav-item" data-nav="contacts" onclick="showScreen('scr-contacts')"><span class="ni">👥</span>Контакты</button>
+      <button class="nav-item" data-nav="chats" onclick="showScreen('scr-chats')"><span class="ni">💬</span>Чаты</button>
+      <button class="nav-item active" data-nav="contacts" onclick="showScreen('scr-contacts')"><span class="ni">👥</span>Контакты</button>
       <button class="nav-item" data-nav="calls" onclick="showScreen('scr-calls')"><span class="ni">📞</span>Звонки</button>
+      <button class="nav-item" data-nav="settings" onclick="showScreen('scr-settings')"><span class="ni">⚙️</span>Ещё</button></div>
+  </div>
+
+  <!-- ===== COMMUNITIES (channels & groups) ===== -->
+  <div class="screen" id="scr-communities">
+    <div class="comm-head" style="padding-top:10px">
+      <button class="back-btn" onclick="showScreen('scr-chats')">‹</button>
+      <h3>Сообщества</h3>
+      <button class="comm-icon" title="Создать" onclick="newCommunity()">✨</button>
+    </div>
+    <div class="comm-tabs">
+      <button class="comm-tab active" data-c="channels" onclick="renderCommunities('channels')">📢 Каналы</button>
+      <button class="comm-tab" data-c="groups" onclick="renderCommunities('groups')">👥 Группы</button>
+    </div>
+    <div class="scroll" id="communityList" style="padding-top:4px"></div>
+    <div class="navbar">
+      <button class="nav-item" data-nav="chats" onclick="showScreen('scr-chats')"><span class="ni">💬</span>Чаты</button>
+      <button class="nav-item" data-nav="contacts" onclick="showScreen('scr-contacts')"><span class="ni">👥</span>Контакты</button>
+      <button class="nav-item active" data-nav="communities" onclick="showScreen('scr-communities')"><span class="ni">📡</span>Сообщества</button>
       <button class="nav-item" data-nav="settings" onclick="showScreen('scr-settings')"><span class="ni">⚙️</span>Ещё</button></div>
   </div>
 
@@ -275,8 +335,8 @@
 
   <div class="navbar" id="mainNav" style="position:absolute;bottom:0;left:0;right:0">
     <button class="nav-item active" data-nav="chats" onclick="showScreen('scr-chats')"><span class="ni">💬<span class="ndot" id="navUnread">3</span></span>Чаты</button>
-    <button class="nav-item" data-nav="contacts" onclick="showScreen('scr-contacts')"><span class="ni">👥</span>Контакты</button>
-    <button class="nav-item" data-nav="calls" onclick="showScreen('scr-calls')"><span class="ni">📞</span>Звонки</button>
+    <button class="nav-item" data-nav="contacts" onclick="showScreen('scr-contacts')"><span class="ni">👥</span>Группы</button>
+    <button class="nav-item" data-nav="communities" onclick="showScreen('scr-communities')"><span class="ni">📡</span>Каналы</button>
     <button class="nav-item" data-nav="settings" onclick="showScreen('scr-settings')"><span class="ni">⚙️</span>Ещё</button>
   </div>
 </div>
@@ -472,7 +532,7 @@ function chatRow(c){
     <div class="chat-mid"><div class="chat-name">${name}</div><div class="chat-preview">${esc(c.preview)}</div></div>
     <div class="chat-right"><span class="time">${c.time}</span>${un}</div></div>`;
 }
-function setTab(btn,t){document.querySelectorAll('.tabs .tab').forEach(b=>b.classList.remove('active'));btn.classList.add('active');renderChats(document.getElementById('chatSearch').value,t);setNav('chats')}
+function setTab(btn,t){document.querySelectorAll('.tabs .tab').forEach(b=>b.classList.remove('active'));btn.classList.add('active');if(t==='comm'){renderCommunities();showScreen('scr-communities');return}renderChats(document.getElementById('chatSearch').value,t);setNav('chats')}
 function filterChats(v){renderChats(v,currentTab())}
 function currentTab(){const a=document.querySelector('.tabs .tab.active');return a?a.dataset.t:'all'}
 function setNav(active){document.querySelectorAll('.nav-item').forEach(n=>n.classList.toggle('active',n.dataset.nav===active))}
@@ -482,7 +542,8 @@ function showScreen(id){
   scr.classList.remove('slide-in');void scr.offsetWidth;scr.classList.add('slide-in');
   document.getElementById('mainNav').style.display=(id==='scr-chat')?'none':'flex';
   if(id!=='scr-chat')setNav(id==='scr-chats'?'chats':id.replace('scr-',''));
-  if(id==='scr-contacts')renderContacts();
+  if(id==='scr-contacts'){renderContacts();renderProfileMini();}
+  if(id==='scr-communities')renderCommunities();
 }
 
 // ============ CHAT ============
@@ -857,6 +918,18 @@ async function shareScreen(){
 
 // ============ CONTACTS ============
 function renderContacts(){const el=document.getElementById('contactList');el.innerHTML=contacts.map(c=>`<div class="chat-row" onclick="openChat('${c.id}')">${avHTML(c)}<div class="chat-mid"><div class="chat-name">${c.name}</div><div class="chat-preview">${c.online?'в сети':'недавно'}</div></div><span style="font-size:18px;color:var(--text2)">💬</span></div>`).join('')}
+function renderProfileMini(){
+  // list registered users (from localStorage accounts) plus built-in contacts
+  const el=document.getElementById('contactList');if(!el)return;
+  const users=getUsers();const keys=Object.keys(users);
+  let html='';
+  if(keys.length){
+    html=`<div class="s-section" style="padding-top:6px">Аккаунты Neon (${keys.length})</div>`;
+    html+=keys.map(k=>{const u=users[k];const you=(u.email===currentUser&&u.email===currentUser.email)?'<span class="m-you">это вы</span>':'';return `<div class="member online" onclick="showProfile()"><div class="avatar" style="background:var(--panel2);width:38px;height:38px;font-size:15px">${(u.name||'?').slice(0,1).toUpperCase()}</div><div class="m-info"><div class="m-name">${u.name}${you}</div><div class="m-email">${u.email}</div></div><span class="m-dot"></span></div>`}).join('');
+  }
+  html+=`<div class="s-section">Контакты</div>`+contacts.map(c=>`<div class="chat-row" onclick="openChat('${c.id}')">${avHTML(c)}<div class="chat-mid"><div class="chat-name">${c.name}</div><div class="chat-preview">${c.online?'в сети':'недавно'}</div></div><span style="font-size:18px;color:var(--text2)">💬</span></div>`).join('');
+  el.innerHTML=html;
+}
 
 // ============ PERMISSIONS ============
 const PERMS=[
@@ -1041,10 +1114,150 @@ function renderAvatar(){
     if(st)st.textContent=currentUser.email||('Гость · без аккаунта');
   }
 }
+// ============ COMMUNITIES (channels & groups) ============
+let communities={channels:[],groups:[]};
+let currentCommunityTab='channels';
+function loadComms(){try{const raw=localStorage.getItem('neon_comms');if(raw)communities=JSON.parse(raw)}catch(e){}if(!communities.groups)communities.groups=[];if(!communities.channels)communities.channels=[]}
+function saveComms(){try{localStorage.setItem('neon_comms',JSON.stringify(communities))}catch(e){}}
+
+function renderCommunities(tab){
+  currentCommunityTab=tab||currentCommunityTab;
+  document.querySelectorAll('.comm-tab').forEach(b=>b.classList.toggle('active',b.dataset.c===currentCommunityTab));
+  const el=document.getElementById('communityList');if(!el)return;
+  const list=currentCommunityTab==='channels'?communities.channels:communities.groups;
+  let html='';
+  if(!list.length){html=`<div style="text-align:center;color:var(--text2);padding:50px 20px;font-size:14px">Пока пусто.<br>Нажмите ✨, чтобы создать ${currentCommunityTab==='channels'?'канал':'группу'}.</div>`}
+  else html=list.map(c=>{
+    const tag=currentCommunityTab==='channels'?'<span class="comm-tag">Канал</span>':'<span class="comm-tag">Группа</span>';
+    return `<div class="comm-row" onclick="openCommunity('${c.id}')"><div class="comm-ava ${currentCommunityTab==='channels'?'channel':'group'}">${c.init}</div>
+      <div class="chat-mid"><div class="chat-name">${c.name} ${tag}</div><div class="comm-sub">${c.members?c.members.length:'0'} участников · ${c.desc||''}</div></div>
+      <span style="font-size:18px;color:var(--text2)">›</span></div>`;
+  }).join('');
+  el.innerHTML=html;
+}
+function currentCommunity(){return communities[currentCommunityTab==='channels'?'channels':'groups']}
+
+function newCommunity(){
+  const name=prompt(currentCommunityTab==='channels'?'Название канала:':'Название группы:');
+  if(!name||!name.trim())return;
+  const desc=prompt('Короткое описание (необязательно):','')||'';
+  const id='c'+Date.now();
+  const me=currentUser?currentUser:{name:'Я'};
+  const rec={id,name:name.trim(),init:name.trim().slice(0,1).toUpperCase(),desc,kind:currentCommunityTab,members:[{name:me.name,email:me.email||'',owner:true}],created:Date.now()};
+  currentCommunity().unshift(rec);saveComms();
+  renderCommunities();
+  toast(currentCommunityTab==='channels'?'Канал создан':'Группа создана');
+}
+
+function openCommunity(id){
+  const list=communities.channels.concat(communities.groups);
+  const c=list.find(x=>x.id===id);if(!c)return;
+  const keys=Object.keys(getUsers());
+  const owner=c.members.find(m=>m.owner);
+  // open as a conversation-like screen
+  activeChatId=id;
+  const h=document.getElementById('chatHeader');
+  h.innerHTML=`<button class="back-btn" onclick="closeChat()">‹</button>
+    <div class="header-avatar" style="background:${c.kind==='channels'?'linear-gradient(135deg,var(--accent),var(--green))':'linear-gradient(135deg,var(--violet),var(--pink))'}">${c.init}</div>
+    <div class="header-mid"><div class="header-name">${c.name}</div><div class="header-status">${c.members.length} участников · создатель: ${owner?owner.name:'—'}</div></div>
+    <button class="h-btn" onclick="showCommunityMembers('${c.id}')">👥</button>
+    <button class="h-btn" title="Ещё">⋮</button>`;
+  showScreen('scr-chat');
+  renderCommunityMessages(c);
+}
+function renderCommunityMessages(c){
+  const area=document.getElementById('msgArea');
+  const me=currentUser?currentUser:{name:'Я'};
+  const arr=c.messages||[];
+  let html='';
+  if(!arr.length){
+    html=`<div class="day-wrap"><span class="day-chip">Добро пожаловать в «${c.name}»</span></div>`;
+  } else {html=(c.messages?c.messages:[]).map(m=>msgBubble({who:m.who,out:m.who===me.name,t:'text',v:m.text,time:m.time})).join('')}
+  area.innerHTML=html;area.scrollTop=area.scrollHeight;
+}
+function showCommunityMembers(id){
+  const list=communities.channels.concat(communities.groups);
+  const c=list.find(x=>x.id===id);if(!c)return;
+  const keys=Object.keys(getUsers());
+  let html=`<div style="padding:8px 14px"><button class="big-btn" onclick="addMember('${id}')">＋ Пригласить по email</button></div><div style="padding:8px 0">`;
+  (c.members||[]).forEach(m=>{
+    const isYou=m.email&&currentUser&&m.email===currentUser.email;
+    html+=`<div class="member ${m.email?'online':''}"><div class="avatar" style="background:var(--panel2)">${(m.name||'?').slice(0,1).toUpperCase()}</div><div class="m-info"><div class="m-name">${m.name}${isYou?'<span class="m-you">это вы</span>':''} ${m.owner?'<span class="comm-tag">владелец</span>':''}</div><div class="m-email">${m.email||'гость'}</div></div><span class="m-dot"></span></div>`;
+  });
+  html+='</div>';
+  const area=document.getElementById('msgArea');
+  area.innerHTML=html;area.scrollTop=0;
+}
+function addMember(id){
+  const email=prompt('Email участника (должен быть зарегистрирован):');
+  if(!email)return;
+  const users=getUsers();
+  const acc=users[email.trim().toLowerCase()];
+  if(!acc){toast('Этот email не зарегистрирован в Neon');return}
+  const list=communities.channels.concat(communities.groups);
+  const c=list.find(x=>x.id===id);if(!c)return;
+  if(c.members.find(m=>m.email===email.trim().toLowerCase())){toast('Уже участник');return}
+  c.members.push({name:acc.name,email:email.trim().toLowerCase(),owner:false});saveComms();
+  renderCommunities();showCommunityMembers(id);toast('Добавлено: '+acc.name);
+}
+
+// ============ STORIES ============
+let stories=[];
+function renderStories(){
+  const el=document.getElementById('storiesBar');if(!el)return;
+  const me=currentUser?currentUser:{name:'Я'};
+  const items=[{id:'mine',name:'Моя',mine:true}].concat(stories);
+  el.innerHTML=items.map(s=>{
+    if(s.mine)return `<div class="story mine" onclick="addStory()"><div class="s-ring"><div class="s-ava" style="font-size:22px">+</div></div><div class="s-name">Моя история</div></div>`;
+    const viewed=s.viewed?' viewed':'';
+    const pic=s.pic?`<img src="${s.pic}" alt="">`:(s.name||'?').slice(0,1).toUpperCase();
+    return `<div class="story${viewed}" onclick="openStory('${s.id}')"><div class="s-ring"><div class="s-ava">${pic}</div></div><div class="s-name">${s.name}</div></div>`;
+  }).join('');
+}
+function addStory(){
+  const text=prompt('Что у вас нового?');
+  if(!text)return;
+  const me=currentUser?currentUser:{name:'Я'};
+  stories.unshift({id:'s'+Date.now(),name:me.name,text,time:nowTime(),mine:true});
+  renderStories();
+  toast('История опубликована');
+}
+function openStory(id){
+  const s=stories.find(x=>x.id===id);if(!s)return;
+  s.viewed=true;renderStories();
+  toast('История: '+s.name+' — '+s.text);
+}
+
+// ============ PROFILE / MEMBERS ============
+function showProfile(){
+  const me=currentUser?currentUser:{name:'Гость'};
+  const users=getUsers(); // registered accounts
+  const keys=Object.keys(users);
+  let av=document.querySelector('.avatar.me');
+  const init=(me.name||'Г').slice(0,2).toUpperCase();
+  const area=document.getElementById('msgArea');
+  let html=`<div style="text-align:center;padding:26px 16px;background:var(--panel);margin:10px 14px;border-radius:16px">
+    <div class="pro-avatar">${me.pic?`<img src="${me.pic}">`:init}</div>
+    <div style="font-size:20px;font-weight:800">${me.name}</div>
+    <div style="color:var(--text2);font-size:13px;margin-top:3px">${me.email||'гость (без аккаунта)'}</div>
+    <div style="color:var(--text2);font-size:12px;margin-top:2px">${me.provider==='account'?'зарегистрирован':me.provider==='anon'?'вошёл без аккаунта':'аккаунт'}</div>
+  </div>
+  <div class="s-section">Зарегистрированные пользователи (${keys.length})</div>`;
+  if(!keys.length){html+=`<div style="text-align:center;color:var(--text2);padding:20px;font-size:13px">Пока никто не зарегистрирован.</div>`}
+  keys.forEach(k=>{
+    const u=users[k];
+    const online=(u.email===me.email)?'online':'';
+    const you=(u.email===me.email)?'<span class="m-you">это вы</span>':'';
+    html+=`<div class="member ${online}"><div class="avatar" style="background:var(--panel2)">${(u.name||'?').slice(0,1).toUpperCase()}</div><div class="m-info"><div class="m-name">${u.name}${you}</div><div class="m-email">${u.email}</div></div><span class="m-dot"></span></div>`;
+  });
+  area.innerHTML=html;area.scrollTop=0;
+}
+
 // ============ INIT ============
 function tick(){const d=new Date();document.getElementById('sbTime').textContent=d.getHours()+':'+String(d.getMinutes()).padStart(2,'0')}
 setInterval(tick,30000);tick();
-renderChats();renderContacts();
+loadComms();
+renderChats();renderContacts();renderStories();renderCommunities();
 rebuildAttach();
 updatePermSummary();
 
