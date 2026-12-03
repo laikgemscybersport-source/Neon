@@ -1329,8 +1329,8 @@ function showProfile(email){
   let target=null;
   if(email){
     const rec=users[email.toLowerCase()];
-    if(rec)target={name:rec.name,email:rec.email,pic:rec.pic||'',user:rec.user||'',bio:rec.bio||'',provider:'account'};
-    else {for(const k in users){if(users[k].email===email.toLowerCase()){const u=users[k];target={name:u.name,email:u.email,pic:u.pic||'',user:u.user||'',bio:u.bio||'',provider:'account'};break}}}
+    if(rec)target={name:rec.name,email:rec.email,pic:rec.pic||'',user:rec.user||'',bio:rec.bio||'',status:rec.status||'online',provider:'account'};
+    else {for(const k in users){if(users[k].email===email.toLowerCase()){const u=users[k];target={name:u.name,email:u.email,pic:u.pic||'',user:u.user||'',bio:u.bio||'',status:u.status||'online',provider:'account'};break}}}
   }
   const isSelf=email?((me.email||'').toLowerCase()===(email||'').toLowerCase()):true;
   const person=target||me;
