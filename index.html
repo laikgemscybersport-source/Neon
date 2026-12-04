@@ -625,7 +625,7 @@ function openChat(id){
     <div class="header-mid"><div class="header-name">${c.name}</div><div class="header-status">${c.online?'<span class="on">в сети</span>':'был(а) недавно'}</div></div>
     <button class="h-btn" title="Аудио" onclick="callAudio()">🎧</button>
     <button class="h-btn" title="Видео" onclick="callVideo()">📹</button>
-    <button class="h-btn" title="Ещё">⋮</button>`;
+    <button class="h-btn" title="Ещё" onclick="openChatMoreMenu()">⋮</button>`;
   renderMsgs(c);rebuildAttach();
   showScreen('scr-chat');document.getElementById('msgInput').focus();
 }
@@ -803,6 +803,77 @@ function showMsgMenu(ev,id){
   <div class="setting-row" style="color:var(--red)" onclick="deleteMsg('${id}')"><span class="mi">🗑</span><div style="flex:1;font-weight:600;color:var(--red)">Удалить</div></div>`;
 }
 function hideCtxMenu(){const m=document.getElementById('ctxMenu');if(m)m.className='ctx';}
+
+// ============ CHAT ⋮ MENU (header) ============
+function openChatMoreMenu(){
+  const c=chatOfActive();if(!c)return;
+  const menu=document.getElementById('ctxMenu');
+  menu.className='ctx active';
+  const isComm=!!findComm(activeChatId);
+  menu.innerHTML=`<div class="setting-row" onclick="copyAllChatText()"><span class="mi">📋</span><div style="flex:1;font-weight:600">Копировать всё</div></div>
+  <div class="setting-row" onclick="hideCtxMenu();toastPasteLast()"><span class="mi">📥</span><div style="flex:1;font-weight:600">Вставить</div></div>
+  <div class="setting-row" onclick="hideCtxMenu();shareChatAsLink()"><span class="mi">📤</span><div style="flex:1;font-weight:600">Поделиться чатом</div></div>
+  <div class="setting-row" style="color:var(--red)" onclick="clearChatMessages()"><span class="mi">🧹</span><div style="flex:1;font-weight:600;color:var(--red)">Очистить историю</div></div>`;
+}
+let __lastCopiedText='';
+function copyAllChatText(){
+  const c=chatOfActive();if(!c)return;
+  const lines=[];
+  if(c.msgs){(c.msgs||[]).forEach(day=>(day.m||[]).forEach(m=>lines.push(msgToText(m))))}
+  else{(c.messages||[]).forEach(m=>lines.push(msgToText(m)))}
+  const txt=lines.filter(Boolean).join('\n');
+  __lastCopiedText=txt;
+  const done=()=>{hideCtxMenu();toast('История скопирована ('+lines.length+' сообщ.)')};
+  if(!txt){hideCtxMenu();toast('Нет сообщений');return}
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(done).catch(()=>{fallbackCopy(txt);done()});
+  else{fallbackCopy(txt);done()}
+}
+function toastPasteLast(){
+  const inp=document.getElementById('msgInput');
+  const txt=__lastCopiedText||'';
+  if(inp&&txt){inp.value=(inp.value?inp.value+' ':'')+txt;inp.focus();toast('Вставлено последнее скопированное')}
+  else toast('Сначала скопируйте что-нибудь');
+}
+function showShareChat(){
+  const c=chatOfActive();if(!c)return;
+  const name=c.name||'Neon';
+  const txt='Присоединяйтесь ко мне в Neon: '+name+' — '+location.href;
+  __lastCopiedText=txt;
+  hideCtxMenu();
+  const menu=document.getElementById('ctxMenu');
+  menu.className='ctx active';
+  menu.innerHTML=`<div class="s-head" style="padding:12px 14px"><h2 style="font-size:18px;margin:0">Поделиться чатом</h2></div>`+
+    [{n:'Telegram',u:()=>'https://t.me/share/url?url='+encodeURIComponent(location.href)+'&text='+encodeURIComponent(txt)},
+     {n:'VK',u:()=>'https://vk.com/share.php?url='+encodeURIComponent(location.href)+'&title='+encodeURIComponent(txt)},
+     {n:'WhatsApp',u:()=>'https://wa.me/?text='+encodeURIComponent(txt)},
+     {n:'Одноклассники',u:()=>'https://connect.ok.ru/offer?url='+encodeURIComponent(location.href)+'&title='+encodeURIComponent(txt)},
+     {n:'Viber',u:()=>'viber://forward?text='+encodeURIComponent(txt)},
+     {n:'Макс',u:()=>'https://max.ru/share?text='+encodeURIComponent(txt)},
+     {n:'Snapchat',u:()=>'https://story.snapchat.com/feed'}]
+    .map(s=>`<div class="setting-row" onclick="window.open('${s.u()}','_blank')||0;hideCtxMenu()"><div style="font-weight:600">${s.n}</div><span style="font-size:14px">→</span></div>`).join('')+
+    `<div style="padding:10px 14px"><button class="big-btn" style="background:var(--panel2);color:var(--text)" onclick="hideCtxMenu()">Отмена</button></div>`;
+}
+function shareChatAsLink(){showShareChat()}
+function clearChatMessages(){
+  const c=chatOfActive();if(!c)return;
+  if(!confirm('Очистить всю историю этого чата?'))return;
+  // clear the underlying storage (session for u_ chats, community store otherwise)
+  if(String(activeChatId).indexOf('u_')===0){
+    const email=decodeURIComponent(String(activeChatId).slice(2));
+    const s=ensureSession(email);
+    s.msgs=[];
+    // also detach the temporary chat's reference
+    if(c.msgs)c.msgs=[];
+    saveSessions();
+  } else {
+    const comm=findComm(activeChatId);
+    if(comm){comm.messages=[];saveComms()}
+    else if(c.msgs)c.msgs=[];
+  }
+  refreshActiveChat();
+  hideCtxMenu();
+  toast('История очищена');
+}
 function activeChatTarget(){return document.getElementById('scr-chat')&&getComputedStyle(document.getElementById('scr-chat')).display!=='none';}
 function chatOfActive(){
   if(!activeChatId)return null;
@@ -1037,12 +1108,25 @@ async function toggleVoice(){
 }
 function stopVoice(){if(!voiceRec||voiceRec.state==='inactive')return;voiceRec.stop();clearInterval(voiceTimer)}
 function finishVoice(){
-  const blob=new Blob(voiceChunks,{type:voiceRec.mimeType||'audio/webm'});
+  if(!activeChatId){stopVoice();return}
+  const blob=new Blob(voiceChunks,{type:(voiceRec&&voiceRec.mimeType)||'audio/webm'});
   const url=URL.createObjectURL(blob);
-  const c=chatFor(activeChatId);
-  addToday(c).m.push({who:'',out:true,t:'audio',name:'Голосовое.wav',src:url,dur:'0:'+String(voiceSec).padStart(2,'0'),size:fmtSize(blob.size),time:nowTime()});
-  c.preview='🎤 Голосовое';c.time='сейчас';
-  renderMsgs(c);renderChats(document.getElementById('chatSearch').value,currentTab());
+  const dur='0:'+String(voiceSec).padStart(2,'0');
+  const rec={who:currentUser?currentUser.name:'',out:true,t:'audio',name:'Голосовое.wav',src:url,dur:dur,size:fmtSize(blob.size),time:nowTime()};
+  const comm=findComm(activeChatId);
+  if(comm){
+    // community (channel/group) uses .messages
+    (comm.messages=comm.messages||[]).push(rec);
+    comm.preview='🎤 Голосовое';comm.lastTime=nowTime();
+    saveComms();
+    renderCommunityMessages(comm);renderCommunities();
+  } else {
+    const c=chatFor(activeChatId);if(!c)return;
+    addToday(c).m.push(rec);
+    c.preview='🎤 Голосовое';c.time='сейчас';
+    renderMsgs(c);renderChats(document.getElementById('chatSearch').value,currentTab());
+    if(String(activeChatId).indexOf('u_')===0)saveSessions();
+  }
   micBtn().classList.remove('rec');micBtn().textContent='🎤';recTimer().style.display='none';
   toast('🎤 Голосовое отправлено');
   voiceRec=null;voiceChunks=[];
