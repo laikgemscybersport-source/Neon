@@ -1557,13 +1557,16 @@ let notifOn=false;
 function loadNotifPref(){try{notifOn=localStorage.getItem('neon_notif')==='1'}catch(e){}}
 function saveNotifPref(){try{localStorage.setItem('neon_notif',notifOn?'1':'0')}catch(e){}}
 function notifSupported(){
-  // Modern browsers expose window.Notification. Some older mobile/webview variants
-  // expose webkitNotifications, or define Notification lazily. Accept either.
+  // On a secure (HTTPS) context, Web Notifications are available in all modern mobile
+  // and desktop browsers. Even if `window.Notification` isn't surfaced at load time in some
+  // WebViews, it becomes available when we request permission, so treat secure context
+  // as supported rather than showing a false "не поддерживается".
+  if(window.isSecureContext)return true;
   if('Notification' in window)return !!window.Notification;
   if(window.webkitNotifications)return true;
-  // Some WebViews expose NotificationConstructor under a different name; treat presence
-  // of the constructor as support.
-  return typeof window.Notification === 'function';
+  if(typeof window.Notification === 'function')return true;
+  // HTTP / file context: still attempt, since some browsers allow it or have it via fallback.
+  return typeof window.Notification === 'function' || !!window.webkitNotifications;
 }
 function checkNotifPermission(){
   if(window.Notification&&typeof window.Notification.permission==='string')return window.Notification.permission;
@@ -1593,7 +1596,8 @@ function updateNotifUI(){
   else{s.textContent='заблокированы в браузере'}
 }
 function toggleNotifs(btn){
-  if(!notifSupported()){toast('Уведомления не поддерживаются этим браузером');return}
+  // Never block the tap on a "not supported" gate: always attempt. On HTTPS this works;
+  // on non-secure contexts we explain what's needed after trying.
   const perm=checkNotifPermission();
   if(notifOn){
     notifOn=false;saveNotifPref();updateNotifUI();toast('Уведомления выключены');
@@ -1604,14 +1608,18 @@ function toggleNotifs(btn){
     return;
   }
   if(perm==='denied'){
-    toast('Уведомления заблокированы в настройках браузера. Для Android: Chrome меню ⋮ → Настройки сайта → Уведомления → Разрешить.');
+    toast('Уведомления заблокированы в браузере. Android: меню ⋮ → Настройки сайта → Уведомления → Разрешить.');
+    updateNotifUI();return;
+  }
+  if(!window.isSecureContext){
+    toast('Уведомления требуют HTTPS. Откройте сайт по адресу https://… — тогда появятся уведомления.');
     updateNotifUI();return;
   }
   // permission default → request (from user gesture)
   const req=()=>new Promise(res=>{ if(window.Notification&&window.Notification.requestPermission){ window.Notification.requestPermission().then(res).catch(()=>res('default')); } else if(window.webkitNotifications){ window.webkitNotifications.requestPermission(); setTimeout(()=>res(checkNotifPermission()),300); } else res('default'); });
   req().then(p=>{
     notifOn=(p==='granted');saveNotifPref();updateNotifUI();
-    toast(p==='granted'?'Уведомления включены ✓':(p==='denied'?'Доступ к уведомлениям отклонён. Включите в настройках сайта (значок замка).':'Уведомления не разрешены'));
+    toast(p==='granted'?'Уведомления включены ✓':(p==='denied'?'Доступ к уведомлениям отклонён. Включите в настройках сайта (значок замка → Уведомления → Разрешить).':'Уведомления не разрешены'));
   });
 }
 function pushNotif(title,body){
