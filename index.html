@@ -101,18 +101,6 @@
   .nav-item .ndot{position:absolute;top:-1px;right:-7px;min-width:15px;height:15px;border-radius:8px;background:var(--red);color:#fff;font-size:9.5px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 3px}
   .nav-item.active{color:var(--accent)}.nav-item.active .ni{border-bottom:2px solid var(--accent)}
 
-  /* stories */
-  .stories{flex:none;display:flex;gap:12px;padding:10px 14px 12px;overflow-x:auto;-webkit-overflow-scrolling:touch;border-bottom:1px solid var(--line);background:var(--bg)}
-  .stories::-webkit-scrollbar{width:0;height:0}
-  .story{flex:none;text-align:center;width:62px;cursor:pointer}
-  .story .s-ring{width:60px;height:60px;border-radius:50%;padding:3px;background:conic-gradient(var(--accent),var(--accent2),var(--violet),var(--accent));margin:0 auto 5px;display:flex;align-items:center;justify-content:center}
-  .story.viewed .s-ring{background:var(--line)}
-  .story .s-ava{width:54px;height:54px;border-radius:50%;background:var(--panel2);display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;color:#fff;position:relative;overflow:hidden}
-  .story .s-ava img{width:100%;height:100%;object-fit:cover}
-  .story .s-name{font-size:11px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .story.mine .s-ava{border:2px solid var(--bg)}
-  .story.mine .s-ava:after{content:"+";position:absolute;right:-2px;bottom:-2px;width:18px;height:18px;border-radius:50%;background:var(--accent);color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid var(--bg)}
-
   /* communities (channels/groups) */
   .comm-tabs{display:flex;gap:6px;padding:12px 14px 6px}
   .comm-tab{flex:1;text-align:center;padding:9px 0;border-radius:12px;font-size:13px;font-weight:600;color:var(--text2);background:var(--panel);transition:.2s}
@@ -250,7 +238,6 @@
       <button class="tab" data-t="calls" onclick="setTab(this,'calls')">Звонки</button>
       <button class="tab" data-t="comm" onclick="setTab(this,'comm')">Сообщества</button>
     </div>
-    <div class="stories" id="storiesBar"></div>
     <div class="scroll" id="chatList"></div>
   </div>
 
@@ -1569,44 +1556,56 @@ function needPerm(id){
 let notifOn=false;
 function loadNotifPref(){try{notifOn=localStorage.getItem('neon_notif')==='1'}catch(e){}}
 function saveNotifPref(){try{localStorage.setItem('neon_notif',notifOn?'1':'0')}catch(e){}}
-function notifSupported(){return 'Notification' in window && !!window.Notification}
+function notifSupported(){
+  return ('Notification' in window && !!window.Notification) || (window.webkitNotifications && !!window.webkitNotifications);
+}
+function checkNotifPermission(){
+  if(window.Notification&&'permission' in window.Notification)return window.Notification.permission;
+  // legacy webkitNotifications: check via its checkPermission, 0 = granted
+  try{ if(window.webkitNotifications)return window.webkitNotifications.checkPermission()===0?'granted':(window.webkitNotifications.checkPermission()===1?'default':'denied'); }catch(e){}
+  return 'default';
+}
 function updateNotifUI(){
   const t=document.getElementById('notifToggle');const s=document.getElementById('notifState');
   if(!t||!s)return;
-  if(!notifSupported()){t.classList.remove('on');s.textContent='не поддерживается';t.onclick=null;return}
-  const granted=!notifOn?false:(window.Notification.permission==='granted');
+  const perm=checkNotifPermission();
+  if(!notifSupported()){t.classList.remove('on');s.textContent='не поддерживается';t.onclick=function(){toast('Уведомления не поддерживаются этим браузером')};return}
+  const granted=!notifOn?false:(perm==='granted');
   t.classList.toggle('on',granted);
   if(!notifOn){s.textContent='выкл'}
-  else if(window.Notification.permission==='default'){s.textContent='нажмите для доступа'}
-  else if(window.Notification.permission==='granted'){s.textContent='включены ✓'}
+  else if(perm==='default'){s.textContent='нажмите для доступа'}
+  else if(perm==='granted'){s.textContent='включены ✓'}
   else{s.textContent='заблокированы в браузере'}
 }
 function toggleNotifs(btn){
   if(!notifSupported()){toast('Уведомления не поддерживаются этим браузером');return}
+  const perm=checkNotifPermission();
   if(notifOn){
     notifOn=false;saveNotifPref();updateNotifUI();toast('Уведомления выключены');
     return;
   }
-  if(window.Notification.permission==='granted'){
-    notifOn=true;saveNotifPref();updateNotifUI();toast('Уведомления включены');
+  if(perm==='granted'){
+    notifOn=true;saveNotifPref();updateNotifUI();toast('Уведомления включены ✓');
     return;
   }
-  if(window.Notification.permission==='denied'){
-    toast('Уведомления заблокированы в настройках браузера');
+  if(perm==='denied'){
+    toast('Уведомления заблокированы в настройках браузера. Для Android: Chrome меню ⋮ → Настройки сайта → Уведомления → Разрешить.');
     updateNotifUI();return;
   }
   // permission default → request (from user gesture)
-  window.Notification.requestPermission().then(p=>{
+  const req=()=>new Promise(res=>{ if(window.Notification&&window.Notification.requestPermission){ window.Notification.requestPermission().then(res).catch(()=>res('default')); } else if(window.webkitNotifications){ window.webkitNotifications.requestPermission(); setTimeout(()=>res(checkNotifPermission()),300); } else res('default'); });
+  req().then(p=>{
     notifOn=(p==='granted');saveNotifPref();updateNotifUI();
-    toast(p==='granted'?'Уведомления включены ✓':(p==='denied'?'Доступ к уведомлениям отклонён':'Уведомления не разрешены'));
+    toast(p==='granted'?'Уведомления включены ✓':(p==='denied'?'Доступ к уведомлениям отклонён. Включите в настройках сайта (значок замка).':'Уведомления не разрешены'));
   });
 }
 function pushNotif(title,body){
   if(!notifOn||!notifSupported())return;
-  if(window.Notification.permission!=='granted'){return}
+  if(checkNotifPermission()!=='granted'){return}
   try{
     if(document.hasFocus&&document.hasFocus())return;
-    new Notification(title,{body:body||'',tag:'neon',silent:false});
+    if(window.Notification)new window.Notification(title,{body:body||'',tag:'neon',silent:false});
+    else if(window.webkitNotifications)window.webkitNotifications.createNotification('',title,body).show();
   }catch(e){}
 }
 // ============ AUTH / LOGIN ============
@@ -1944,184 +1943,6 @@ function addMember(id){
   renderCommunities();showCommunityMembers(id);toast('Добавлено: '+acc.name+(acc.user?' (@'+acc.user+')':''));
 }
 
-// ============ STORIES ============
-let stories=[];
-const STORY_TTL=[{h:24,l:'24 часа'},{h:32,l:'32 часа'},{h:46,l:'46 часов'},{h:52,l:'52 часа'}];
-function storyDeadline(h){return Date.now()+h*3600*1000}
-// persist stories locally so they survive reload; attach author info
-let loadedOtherStories=false;
-function loadStories(){
-  try{const raw=localStorage.getItem('neon_stories');if(raw)stories=JSON.parse(raw)}catch(e){}
-  if(!Array.isArray(stories))stories=[];
-}
-function saveStories(){try{localStorage.setItem('neon_stories',JSON.stringify(stories))}catch(e){}}
-function storyAuthorName(author){if(!author)return'пользователь';return typeof author==='string'?author:(author.name||'пользователь')}
-function storyAuthorPic(author){return author&&typeof author==='object'?author.pic:''}
-// ensure other registered users each get a "story" so they appear in the bar
-function ensureOtherStories(){
-  if(loadedOtherStories)return;loadedOtherStories=true;
-  const users=getUsers();const me=currentUser||{};
-  const others=Object.values(users).filter(u=>u.email&&u.email!==me.email);
-  others.forEach(u=>{
-    const has=stories.some(s=>s.email===u.email);
-    if(!has){
-      const ttl=24+(Math.random()<.5?0:Math.floor(Math.random()*4)*2);
-      stories.push({id:'s_'+u.email,email:u.email,name:u.name||'пользователь',pic:u.pic||'',kind:'text',text:'Привет! Это моя история 🎉',ttl,expires:storyDeadline(ttl),viewed:Math.random()<.5});
-    }
-  });
-  saveStories();
-}
-function renderStories(){
-  const el=document.getElementById('storiesBar');if(!el)return;
-  const me=currentUser?currentUser:{name:'Я'};
-  // expire old posts
-  const now=Date.now();
-  stories=stories.filter(s=>!s.expires||s.expires>now);
-  // vertical feed ("лента") in place of horizontal stories
-  const media=s=>{
-    if(s.kind==='video'&&s.video)return `<video src="${s.video}" controls playsinline style="width:100%;border-radius:10px;max-height:340px;background:#000"></video>`;
-    if(s.pic)return `<img src="${s.pic}" style="width:100%;border-radius:10px;max-height:340px;object-fit:cover">`;
-    return '';
-  };
-  let html=`<div style="display:flex;align-items:center;gap:10px;padding:2px 14px 10px">
-    <button class="icon-btn" style="flex:none" onclick="addStory()" title="Добавить пост">➕</button>
-    <div style="font-size:14px;font-weight:700">Лента</div>
-  </div>`;
-  if(!stories.length){
-    html+=`<div style="text-align:center;color:var(--text2);padding:30px 20px;font-size:13px">Пока пусто.<br>Нажмите ➕, чтобы опубликовать пост.</div>`;
-  } else {
-    html+=stories.map(s=>{
-      const hours=Math.max(0,Math.ceil(((s.expires||Date.now())-now)/3600000));
-      const cap=s.caption||s.text||'';
-      const ava=s.pic?'':s.name.slice(0,1).toUpperCase();
-      const mediaHtml=media(s);
-      return `<div style="background:var(--panel);border:1px solid var(--line);border-radius:14px;margin:0 14px 12px;overflow:hidden">
-        <div style="display:flex;align-items:center;gap:10px;padding:10px 12px">
-          <div class="s-ava" style="width:36px;height:36px;font-size:15px">${s.pic?`<img src="${s.pic}">`:ava}</div>
-          <div style="flex:1"><div style="font-weight:700;font-size:13.5px">${esc(s.name||'пользователь')}</div><div style="font-size:11px;color:var(--text2)">${hours}ч назад · ${esc(s.email||'')}</div></div>
-          <button class="icon-btn" style="width:32px;height:32px" onclick="showFeedMenu('${s.id}')">⋮</button>
-        </div>
-        ${mediaHtml?`<div style="padding:0 10px">${mediaHtml}</div>`:''}
-        ${cap?`<div style="padding:10px 12px;font-size:13.5px">${esc(cap)}</div>`:''}
-      </div>`;
-    }).join('');
-  }
-  el.innerHTML=html;
-}
-function showFeedMenu(id){
-  const menu=document.getElementById('ctxMenu');
-  menu.className='ctx active';
-  menu.innerHTML=`<div class="setting-row" onclick="hideCtxMenu()"><span class="mi">📋</span><div style="flex:1;font-weight:600">Скопировать текст</div></div>
-  <div class="setting-row" onclick="hideCtxMenu();shareFeedPost('${id}')"><span class="mi">📤</span><div style="flex:1;font-weight:600">Поделиться</div></div>
-  <div class="setting-row" style="color:var(--red)" onclick="deleteFeedPost('${id}')"><span class="mi">🗑</span><div style="flex:1;font-weight:600;color:var(--red)">Удалить</div></div>`;
-}
-function findFeedPost(id){return stories.find(x=>x.id===id)}
-function shareFeedPost(id){
-  const s=findFeedPost(id);if(!s)return;
-  const txt=(s.caption||s.text||'')||('Пост '+s.name);
-  if(navigator.share){navigator.share({title:'Neon лента',text:txt}).catch(()=>{});return}
-  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(()=>toast('Скопировано')).catch(()=>toast(txt.slice(0,40)));
-  else toast(txt.slice(0,40));
-}
-function deleteFeedPost(id){
-  if(!confirm('Удалить этот пост?'))return;
-  const idx=stories.findIndex(x=>x.id===id);
-  if(idx<0)return;
-  stories.splice(idx,1);saveStories();renderStories();hideCtxMenu();toast('Пост удалён');
-}
-function addStory(){
-  const me=currentUser?currentUser:{name:'Я'};
-  if(!currentUser||!currentUser.email){toast('Войдите в аккаунт, чтобы публиковать посты');return}
-  const area=document.getElementById('msgArea');
-  area.innerHTML=`<div style="padding:8px 14px">
-    <div class="s-head" style="padding:8px 4px"><h2 style="font-size:20px">Новый пост</h2></div>
-    <div style="text-align:center;margin:14px 0">
-      <div style="width:150px;height:210px;margin:0 auto;border-radius:18px;background:var(--panel2);overflow:hidden;display:flex;align-items:center;justify-content:center" id="stPreview">
-        <span style="color:var(--text2);font-size:13px">Фото или видео</span>
-      </div>
-      <div style="display:flex;gap:10px;justify-content:center;margin-top:14px">
-        <button class="g-btn anon" style="max-width:150px" onclick="document.getElementById('stFile').click();return false">🖼 Фото</button>
-        <button class="g-btn anon" style="max-width:150px" onclick="document.getElementById('stFile').accept='video/*,.mp4,.webm,.mov';document.getElementById('stFile').click();return false">🎬 Видео</button>
-      </div>
-      <input type="file" id="stFile" accept="image/*,.png,.jpg,.jpeg,.gif,.webp,video/*,.mp4,.webm,.mov" style="display:none" onchange="onPickStory(this)">
-    </div>
-    <div class="form-row"><label>Текст (необязательно)</label><input id="stText" placeholder="Добавить подпись…"></div>
-    <div class="form-row"><label>Срок публикации</label><select id="stTtl" class="lf-in" style="width:100%">${STORY_TTL.map(t=>`<option value="${t.h}">${t.l}</option>`).join('')}</select></div>
-    <div class="form-row"><label>Кому показывать</label>
-      <select id="stAud" class="lf-in" style="width:100%">
-        <option value="all">Все</option><option value="contacts">Только контакты</option><option value="me">Только я</option>
-      </select>
-    </div>
-    <div style="display:flex;gap:10px;margin-top:8px">
-      <button class="big-btn" style="flex:1;background:var(--panel2);color:var(--text)" onclick="showScreen('scr-chats');renderStories()">Отмена</button>
-      <button class="big-btn" style="flex:1" onclick="publishStory()">Опубликовать ➤</button>
-    </div>
-  </div>`;
-  area.scrollTop=0;window._storyMedia=null;
-}
-window._storyMedia=null;window._storyType='';
-function onPickStory(f){
-  const file=f.files[0];if(!file)return;
-  const type=/video/i.test(file.type)||/\.(mp4|webm|mov)$/i.test(file.name)?'video':'image';
-  const reader=new FileReader();
-  reader.onload=e=>{
-    window._storyMedia=e.target.result;window._storyType=type;
-    const box=document.getElementById('stPreview');
-    if(!box)return;
-    box.innerHTML=type==='video'?`<video src="${e.target.result}" style="width:100%;height:100%;object-fit:cover"></video>`:`<img src="${e.target.result}" style="width:100%;height:100%;object-fit:cover">`;
-  };
-  reader.readAsDataURL(file);
-}
-function publishStory(){
-  if(!currentUser)return;
-  const ttl=parseInt(document.getElementById('stTtl').value,10)||24;
-  const text=document.getElementById('stText').value.trim();
-  const aud=document.getElementById('stAud').value;
-  const media=window._storyMedia||'';
-  const type=window._storyType||'text';
-  if(!media&&!text){toast('Добавьте фото/видео или текст');return}
-  const me=currentUser;
-  const s={id:'s'+Date.now(),name:me.name,email:me.email,pic:me.pic||'',time:nowTime(),ttl,aud,expires:storyDeadline(ttl)};
-  if(type==='video'){s.video=media;s.kind='video';s.preview=''}
-  else if(type==='image'){s.pic=media;s.kind='image'}
-  else {s.text=text;s.kind='text'}
-  if(text)s.caption=text;
-  stories.unshift(s);saveStories();renderStories();
-  showScreen('scr-chats');
-  toast('Пост опубликован на '+(ttl>=24?ttl+' ч':'')+(text?' · «'+text.slice(0,20)+'»':''));
-}
-let storyPlayerTimer=null;
-function openStory(id){
-  const idx=stories.findIndex(x=>x.id===id);
-  if(idx<0)return;
-  stories[idx].viewed=true;renderStories();
-  openStoryAt(idx);
-}
-function openStoryAt(idx){
-  const list=stories;
-  if(idx<0||idx>=list.length){showScreen('scr-chats');renderStories();return}
-  const s=list[idx];
-  const body=s.kind==='video'?`<video src="${s.video}" autoplay controls playsinline style="width:100%;height:100%;object-fit:contain;background:#000"></video>`:(s.pic?`<img src="${s.pic}" style="width:100%;height:100%;object-fit:contain;background:#000">`:`<div style="font-size:30px;margin-top:40px;color:var(--text)">${esc(s.text||s.caption||'')}</div>`);
-  const hours=Math.max(0,Math.ceil(((s.expires||Date.now())-Date.now())/3600000));
-  const addr=(s.name?esc(s.name):'пользователь')+(s.email&&s.email!==currentUser.email?' · '+esc(s.email):'');
-  const bar=idx===0?'':`<div style="position:absolute;left:14px;top:8px;z-index:2;background:rgba(0,0,0,.5);border:none;color:#fff;border-radius:50%;width:40px;height:40px;font-size:20px" onclick="openStoryAt(${idx-1})">‹</div>`;
-  const nxt=idx<list.length-1?`<div style="position:absolute;right:14px;top:8px;z-index:2;background:rgba(0,0,0,.5);border:none;color:#fff;border-radius:50%;width:40px;height:40px;font-size:20px" onclick="openStoryAt(${idx+1})">›</div>`:'';
-  const dots=list.map((x,i)=>`<span style="flex:1;height:3px;border-radius:2px;background:${i<idx?'#fff':(i===idx?'var(--accent)':'rgba(255,255,255,.3)')}"></span>`).join('');
-  const media=document.getElementById('msgArea');
-  media.innerHTML=`<div style="position:relative;height:calc(100vh - 120px);min-height:380px;text-align:center;background:#000;border-radius:14px;overflow:hidden;margin:6px;display:flex;flex-direction:column">
-    <div style="display:flex;gap:4px;padding:10px 14px;">${dots}</div>
-    <div style="flex:1;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden">${body}</div>
-    <div style="position:absolute;bottom:12px;left:0;right:0;padding:0 52px;color:#fff;font-size:14px">${s.caption?esc(s.caption):''}</div>
-    <div style="position:absolute;bottom:12px;right:16px;color:rgba(255,255,255,.8);font-size:11px">${hours}ч · ${addr}</div>
-    ${bar}${nxt}
-    <button style="position:absolute;top:4px;right:6px;z-index:3;background:rgba(0,0,0,.5);color:#fff;border:none;border-radius:50%;width:36px;height:36px;font-size:16px" onclick="showScreen('scr-chats');renderStories()">✕</button>
-  </div>`;
-  media.scrollTop=0;
-  clearTimeout(storyPlayerTimer);
-  storyPlayerTimer=setTimeout(()=>openStoryAt(idx+1), s.kind==='video'?9000:5000);
-}
-
-// ============ PROFILE / MEMBERS ============
 var PRESETS={
   'online':   {label:'в сети',     color:'var(--green)'},
   'offline':  {label:'не в сети',  color:'var(--text2)'},
@@ -2238,8 +2059,7 @@ function saveProfile(){
 function tick(){const d=new Date();document.getElementById('sbTime').textContent=d.getHours()+':'+String(d.getMinutes()).padStart(2,'0')}
 setInterval(tick,30000);tick();
 loadComms();
-loadStories();
-renderChats();renderContacts();renderStories();renderCommunities();
+renderChats();renderContacts();renderCommunities();
 rebuildAttach();
 loadAccent();
 loadPermState();
@@ -2252,9 +2072,7 @@ if(!loadSession()){
   const l=document.getElementById('login');
   if(l)l.classList.add('active');
 } else {
-  ensureOtherStories();
   renderAvatar();
-  renderStories();
 }
 </script>
 </body>
