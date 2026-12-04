@@ -1511,6 +1511,18 @@ function grantAll(){
   setTimeout(()=>{requestCamera();setTimeout(()=>{requestGeo()},700)},700);
 }
 
+// Автопоказ панели разрешений при первом входе на HTTPS, с подсказкой нажать «Разрешить всё».
+// Принудительно получить доступ к камере/микрофону/гео код не может — выбор делает браузер/пользователь.
+function tryAutoOpenPerms(){
+  if(!window.isSecureContext)return;           // только на https
+  try{ if(localStorage.getItem('neon_perm_auto'))return; }catch(e){}
+  try{ localStorage.setItem('neon_perm_auto','1'); }catch(e){}
+  setTimeout(()=>{
+    togglePerm('open');
+    toast('Нажмите «⚡ Разрешить всё» и подтвердите запросы браузера');
+  },600);
+}
+
 function perr(id,e){
   let msg='';
   const name=(e&&e.name)||'';
@@ -2154,6 +2166,7 @@ rebuildAttach();
 loadAccent();
 loadPermState();
 updatePermSummary();
+tryAutoOpenPerms();
 
 // AUTH bootstrap: show login if no session
 loadSessions();
