@@ -424,7 +424,7 @@
     <p style="color:var(--text2);font-size:13px;line-height:1.5;margin:0 0 12px">Neon использует возможности устройства. Нажмите «Разрешить» у нужного пункта — браузер покажет свой запрос. Разрешить всё — один запрос микрофона + камеры, затем геолокации.</p>
     <button class="big-btn" style="margin-bottom:14px;background:linear-gradient(135deg,var(--green),var(--accent2))" onclick="grantAll()">⚡ Разрешить всё</button>
     <div id="permList"></div>
-    <div style="margin-top:16px;text-align:center;font-size:11px;color:var(--text2);line-height:1.5" id="permNote">Подсказка: если браузер не спрашивает — откройте настройки сайта (значок замка/щита в адресной строке) и включите доступ к камере, микрофону и геолокации.</div>
+    <div style="margin-top:16px;text-align:center;font-size:11px;color:var(--text2);line-height:1.5" id="permNote">Подсказка: если браузер не спрашивает — на телефоне/планшете откройте настройки сайта (значок замка/щита в адресной строке) и включите камеру, микрофон и геолокацию. Если там нет таких пунктов, разрешите доступ к камере/микрофону/геолокации в системных Настройках → Приложения (Конфиденциальность) для Safari/Chrome/браузера.</div>
   </div>
 </div>
 
@@ -449,20 +449,6 @@
 
 <!-- ===== CONTEXT MENU (chat hold / ⋮) — inside .phone so it displays ===== -->
 <div class="ctx" id="ctxMenu"></div>
-
-<!-- ===== UPDATE SCREEN ===== -->
-<div id="updateScreen" style="display:none;position:absolute;inset:0;z-index:95;background:var(--bg);flex-direction:column;align-items:center;justify-content:center;padding:28px;text-align:center">
-  <div style="position:relative;width:88px;height:88px">
-    <div style="width:88px;height:88px;border-radius:24px;background:linear-gradient(135deg,#32275e,#8a5cf6);display:flex;align-items:center;justify-content:center;color:#fff;font-size:40px;box-shadow:0 10px 30px rgba(138,92,246,.35)">⟳</div>
-    <div style="position:absolute;right:-6px;bottom:-6px;width:36px;height:36px;border-radius:50%;background:var(--green);display:flex;align-items:center;justify-content:center;color:#fff;font-size:19px;border:3px solid var(--bg);z-index:2">✓</div>
-  </div>
-  <div style="font-size:22px;font-weight:800;margin-top:28px">Обновите приложение</div>
-  <div style="color:var(--text2);font-size:14px;margin-top:8px;max-width:280px">Получите доступ к новым функциям</div>
-  <div style="width:100%;max-width:300px;margin-top:28px;display:flex;flex-direction:column;gap:10px">
-    <button class="big-btn" style="background:linear-gradient(135deg,var(--pink),#ff7ab8);font-weight:800" onclick="doUpdate()">Обновить и перезапустить</button>
-    <button class="big-btn" style="background:var(--panel2);color:var(--text);font-weight:600" onclick="hideUpdateScreen()">В другой раз</button>
-  </div>
-</div>
 
 <!-- ===== LOGIN ===== -->
 <div class="login" id="login">
@@ -1684,28 +1670,6 @@ function autoRequestNotifs(){
   }, 800);
 }
 
-// ============ UPDATE SCREEN ============
-// Показывает экран «Обновите приложение» при загрузке (как в Telegram)
-let __updateShown=false;
-function checkForUpdate(){
-  if(__updateShown)return;
-  __updateShown=true;
-  showUpdateScreen();
-}
-function showUpdateScreen(){ const el=document.getElementById('updateScreen'); if(el){ el.style.display='flex'; } }
-function hideUpdateScreen(){
-  const el=document.getElementById('updateScreen');
-  if(el)el.style.display='none';
-  try{ localStorage.setItem('neon_build','v3.0.0'); }catch(e){}
-  toast('Обновление отложено');
-}
-function doUpdate(){
-  // "Обновить и перезапустить": clear caches and reload
-  if('caches' in window){ try{ caches.keys().then(ks=>ks.forEach(k=>caches.delete(k))).catch(()=>{}); }catch(e){} }
-  try{ localStorage.removeItem('neon_build'); }catch(e){}
-  toast('Обновляем…');
-  setTimeout(()=>{ location.reload(true); }, 400);
-}
 // ============ AUTH / LOGIN ============
 let currentUser=null; // {name,email,pic,provider}
 
@@ -2179,8 +2143,8 @@ if(!loadSession()){
   autoRequestNotifs();
 }
 
-// Показываем экран «Обновите приложение» при загрузке
-checkForUpdate();
+// АВТОПОКАЗ ПАНЕЛИ РАЗРЕШЕНИЙ при первом входе (только HTTPS)
+tryAutoOpenPerms();
 </script>
 </body>
 </html>
