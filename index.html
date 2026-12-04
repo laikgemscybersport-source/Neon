@@ -653,11 +653,28 @@ function msgBubble(m){
   }
   let react=m.react?`<div class="reactions"><span class="reaction">👍 3</span></div>`:'';
   ensureMsgUid(m);
-  return `<div class="msg ${out?'out':'in'}" onclick="showMsgMenu(event,'${m.uid}')"><div class="bubble">${out?'':`<div class="who">${esc(m.who||'')}</div>`}${body}<div class="meta">${m.time||'12:04'} ${out?'✓✓':''}</div></div>${react}</div>`;
+  return `<div class="msg ${out?'out':'in'}" data-uid="${m.uid}"
+    oncontextmenu="showMsgMenu(event,'${m.uid}')"
+    ontouchstart="pressMsgStart(event,'${m.uid}')" ontouchend="pressMsgEnd(event)" ontouchmove="pressMsgCancel(event)"
+    onmousedown="pressMsgStart(event,'${m.uid}')" onmouseup="pressMsgEnd(event)" onmouseleave="pressMsgCancel(event)"
+    onclick="if(window._pressFired){event.stopPropagation();window._pressFired=false}else{hideCtxMenu()}">
+    <div class="bubble">${out?'':`<div class="who">${esc(m.who||'')}</div>`}${body}<div class="meta">${m.time||'12:04'} ${out?'✓✓':''}</div></div>${react}</div>`;
 }
 function audioCard(m,out){return m.src?`<div class="voice-frame"><button class="attach-btn" style="font-size:14px;background:rgba(255,255,255,.15);width:34px;height:34px" onclick="togglePlay(this,m.src)">▶</button><div style="flex:1;min-width:0"><div style="font-weight:600;font-size:13px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap">${esc(m.name||'audio')}</div><div style="font-size:11px;opacity:.8">${m.size||''} · ${m.dur||''}</div></div></div><audio src="${esc(m.src)}"></audio>`:`<div class="file-card"><div class="file-ico">🎵</div><div style="flex:1"><div style="font-weight:600;font-size:13px">${esc(m.name||'Аудио')}</div><div style="font-size:11px;opacity:.8">${m.dur||''}</div></div>🎧</div>`}
 
 // ============ MESSAGE CONTEXT MENU ============
+let _pressTimer=null,_pressUid=null;window._pressFired=false;
+function pressMsgStart(ev,uid){
+  clearTimeout(_pressTimer);
+  _pressUid=uid;
+  _pressTimer=setTimeout(()=>{
+    window._pressFired=true;
+    if(ev&&ev.target&&ev.target.setPointerCapture)try{ev.target.setPointerCapture(ev.pointerId)}catch(e){}
+    showMsgMenu(ev||{},uid);
+  },450);
+}
+function pressMsgEnd(){clearTimeout(_pressTimer);_pressUid=null}
+function pressMsgCancel(){clearTimeout(_pressTimer);_pressUid=null}
 let ctxMsgId=null;
 let _msgUids=(window._msgUids=window._msgUids||0);
 function ensureMsgUid(m){if(m&&!m.uid)m.uid='m'+(_msgUids++);return m&&m.uid}
@@ -717,7 +734,9 @@ function shareTo(name,text){
   else if(url&&url.indexOf('https://story.snapchat.com')===0)toast('Snapchat: скопируйте текст и вставьте в Stories');
 }
 function showMsgMenu(ev,id){
-  ev.stopPropagation();ev.preventDefault();
+  ev=ev||{};
+  if(ev.stopPropagation)try{ev.stopPropagation()}catch(e){}
+  if(ev.preventDefault)try{ev.preventDefault()}catch(e){}
   const menu=document.getElementById('ctxMenu');
   const rr=menu.getBoundingClientRect?null:null;
   menu.className='ctx active';
