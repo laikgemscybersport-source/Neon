@@ -740,6 +740,29 @@ function fallbackCopy(s){
   const ta=document.createElement('textarea');ta.value=s;ta.style.position='fixed';ta.style.opacity='0';
   document.body.appendChild(ta);ta.select();try{document.execCommand('copy')}catch(e){}document.body.removeChild(ta);
 }
+function pasteToInput(uid){
+  const list=chatMessagesList();
+  const m=list.find(x=>x.uid===uid);if(!m)return;
+  const txt=msgToText(m);
+  const inp=document.getElementById('msgInput');
+  if(inp){
+    inp.value=(inp.value?inp.value+' ':'')+txt;
+    inp.focus();
+  } else { fallbackCopy(txt); toast('Скопировано в буфер обмена'); }
+  hideCtxMenu();
+  toast('Вставлено в поле ввода');
+}
+function selectMsg(uid){
+  const list=chatMessagesList();
+  const m=list.find(x=>x.uid===uid);if(!m)return;
+  const txt=msgToText(m);
+  // put text into a temporary element for selection, fall back to native selection
+  const ta=document.createElement('textarea');ta.value=txt;ta.style.position='fixed';ta.style.opacity='0';ta.style.left='-9999px';
+  document.body.appendChild(ta);ta.focus();ta.select();
+  try{const sel=window.getSelection();if(sel&&sel.setBaseAndExtent)sel.setBaseAndExtent(ta,0,ta,txt.length)}catch(e){}
+  toast('Выделено: '+txt.slice(0,24)+(txt.length>24?'…':''));
+  setTimeout(()=>{document.body.removeChild(ta);hideCtxMenu()},2000);
+}
 const SHARE_TARGETS=[
   {n:'Telegram',u:t=>'https://t.me/share/url?url='+encodeURIComponent('https://laikgemscybersport-source.github.io/Neon/')+'&text='+encodeURIComponent(t)},
   {n:'VK',u:t=>'https://vk.com/share.php?url='+encodeURIComponent('https://laikgemscybersport-source.github.io/Neon/')+'&title='+encodeURIComponent(t)},
@@ -772,9 +795,10 @@ function showMsgMenu(ev,id){
   if(ev.stopPropagation)try{ev.stopPropagation()}catch(e){}
   if(ev.preventDefault)try{ev.preventDefault()}catch(e){}
   const menu=document.getElementById('ctxMenu');
-  const rr=menu.getBoundingClientRect?null:null;
   menu.className='ctx active';
   menu.innerHTML=`<div class="setting-row" onclick="copyMsg('${id}')"><span class="mi">📋</span><div style="flex:1;font-weight:600">Копировать</div></div>
+  <div class="setting-row" onclick="pasteToInput('${id}')"><span class="mi">📥</span><div style="flex:1;font-weight:600">Вставить в поле ввода</div></div>
+  <div class="setting-row" onclick="selectMsg('${id}')"><span class="mi">🔍</span><div style="flex:1;font-weight:600">Выделить текст</div></div>
   <div class="setting-row" onclick="showShareMenu('${id}')"><span class="mi">📤</span><div style="flex:1;font-weight:600">Поделиться</div><span>›</span></div>
   <div class="setting-row" style="color:var(--red)" onclick="deleteMsg('${id}')"><span class="mi">🗑</span><div style="flex:1;font-weight:600;color:var(--red)">Удалить</div></div>`;
 }
