@@ -811,8 +811,10 @@ function openChatMoreMenu(){
   menu.className='ctx active';
   const isComm=!!findComm(activeChatId);
   menu.innerHTML=`<div class="setting-row" onclick="copyAllChatText()"><span class="mi">📋</span><div style="flex:1;font-weight:600">Копировать всё</div></div>
+  <div class="setting-row" onclick="selectAllChatText()"><span class="mi">🔍</span><div style="flex:1;font-weight:600">Выделить всё</div></div>
   <div class="setting-row" onclick="hideCtxMenu();toastPasteLast()"><span class="mi">📥</span><div style="flex:1;font-weight:600">Вставить</div></div>
   <div class="setting-row" onclick="hideCtxMenu();shareChatAsLink()"><span class="mi">📤</span><div style="flex:1;font-weight:600">Поделиться чатом</div></div>
+  <div class="setting-row" style="color:var(--red)" onclick="deleteAllChatMessages()"><span class="mi">🗑</span><div style="flex:1;font-weight:600;color:var(--red)">Удалить сообщения</div></div>
   <div class="setting-row" style="color:var(--red)" onclick="clearChatMessages()"><span class="mi">🧹</span><div style="flex:1;font-weight:600;color:var(--red)">Очистить историю</div></div>`;
 }
 let __lastCopiedText='';
@@ -873,6 +875,37 @@ function clearChatMessages(){
   refreshActiveChat();
   hideCtxMenu();
   toast('История очищена');
+}
+function selectAllChatText(){
+  const c=chatOfActive();if(!c)return;
+  const lines=[];
+  if(c.msgs){(c.msgs||[]).forEach(day=>(day.m||[]).forEach(m=>lines.push(msgToText(m))))}
+  else{(c.messages||[]).forEach(m=>lines.push(msgToText(m)))}
+  const txt=lines.filter(Boolean).join('\n');
+  hideCtxMenu();
+  if(!txt){toast('Нет сообщений для выделения');return}
+  const ta=document.createElement('textarea');
+  ta.value=txt;ta.style.position='fixed';ta.style.opacity='0';ta.style.left='-9999px';
+  document.body.appendChild(ta);ta.focus();ta.select();
+  try{const sel=window.getSelection();if(sel&&sel.setBaseAndExtent)sel.setBaseAndExtent(ta,0,ta,txt.length)}catch(e){}
+  toast('Выделено '+lines.length+' сообщ.');
+  setTimeout(()=>document.body.removeChild(ta),3000);
+}
+function deleteAllChatMessages(){
+  if(!confirm('Удалить все сообщения этого чата?'))return;
+  const c=chatOfActive();if(!c)return;
+  if(String(activeChatId).indexOf('u_')===0){
+    const email=decodeURIComponent(String(activeChatId).slice(2));
+    const s=ensureSession(email);
+    s.msgs=[];if(c.msgs)c.msgs=[];saveSessions();
+  } else {
+    const comm=findComm(activeChatId);
+    if(comm){comm.messages=[];saveComms()}
+    else if(c.msgs)c.msgs=[];
+  }
+  refreshActiveChat();
+  hideCtxMenu();
+  toast('Сообщения удалены');
 }
 function activeChatTarget(){return document.getElementById('scr-chat')&&getComputedStyle(document.getElementById('scr-chat')).display!=='none';}
 function chatOfActive(){
