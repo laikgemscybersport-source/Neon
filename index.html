@@ -653,28 +653,62 @@ function msgBubble(m){
   }
   let react=m.react?`<div class="reactions"><span class="reaction">👍 3</span></div>`:'';
   ensureMsgUid(m);
-  return `<div class="msg ${out?'out':'in'}" data-uid="${m.uid}"
-    oncontextmenu="showMsgMenu(event,'${m.uid}');return false"
-    ontouchstart="pressMsgStart(event,'${m.uid}')" ontouchend="pressMsgEnd(event)" ontouchmove="pressMsgCancel(event)"
-    onmousedown="pressMsgStart(event,'${m.uid}')" onmouseup="pressMsgEnd(event)" onmouseleave="pressMsgCancel(event)"
-    onclick="if(window._pressFired){event.stopPropagation();window._pressFired=false}else{hideCtxMenu()}">
+  return `<div class="msg ${out?'out':'in'}" data-uid="${m.uid}">
     <div class="bubble">${out?'':`<div class="who">${esc(m.who||'')}</div>`}${body}<div class="meta">${m.time||'12:04'} ${out?'✓✓':''}</div></div>${react}</div>`;
 }
 function audioCard(m,out){return m.src?`<div class="voice-frame"><button class="attach-btn" style="font-size:14px;background:rgba(255,255,255,.15);width:34px;height:34px" onclick="togglePlay(this,m.src)">▶</button><div style="flex:1;min-width:0"><div style="font-weight:600;font-size:13px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap">${esc(m.name||'audio')}</div><div style="font-size:11px;opacity:.8">${m.size||''} · ${m.dur||''}</div></div></div><audio src="${esc(m.src)}"></audio>`:`<div class="file-card"><div class="file-ico">🎵</div><div style="flex:1"><div style="font-weight:600;font-size:13px">${esc(m.name||'Аудио')}</div><div style="font-size:11px;opacity:.8">${m.dur||''}</div></div>🎧</div>`}
 
 // ============ MESSAGE CONTEXT MENU ============
+// Delegated long-press using capture phase: works even over nested
+// interactive elements (video/image/link/buttons) inside a .msg
 let _pressTimer=null,_pressUid=null;window._pressFired=false;
+function msgFromTarget(t){
+  if(!t||!t.closest)return null;
+  return t.closest('.msg');
+}
 function pressMsgStart(ev,uid){
   clearTimeout(_pressTimer);
   _pressUid=uid;
   _pressTimer=setTimeout(()=>{
     window._pressFired=true;
-    if(ev&&ev.target&&ev.target.setPointerCapture)try{ev.target.setPointerCapture(ev.pointerId)}catch(e){}
+    hideCtxMenu();
     showMsgMenu(ev||{},uid);
-  },450);
+  },420);
 }
 function pressMsgEnd(){clearTimeout(_pressTimer);_pressUid=null}
 function pressMsgCancel(){clearTimeout(_pressTimer);_pressUid=null}
+function initMsgPressDeleg(){
+  const area=document.getElementById('msgArea');
+  if(!area||area.dataset.press)return;
+  area.dataset.press='1';
+  // touch — capture phase so nested elements don't block the hold
+  area.addEventListener('touchstart',function(e){
+    const msg=msgFromTarget(e.target);if(!msg)return;
+    if(e.touches&&e.touches.length===1){pressMsgStart(e,msg.dataset.uid);window._pressTouch=true}
+  },{passive:true,capture:true});
+  area.addEventListener('touchend',function(){if(window._pressTouch){pressMsgEnd();window._pressTouch=false}},true);
+  area.addEventListener('touchmove',function(){pressMsgCancel()},true);
+  area.addEventListener('touchcancel',function(){pressMsgEnd();window._pressTouch=false},true);
+  // mouse (desktop / right click)
+  area.addEventListener('mousedown',function(e){
+    const msg=msgFromTarget(e.target);if(!msg)return;
+    if(e.button===0)pressMsgStart(e,msg.dataset.uid);
+  },true);
+  area.addEventListener('mouseup',function(){pressMsgEnd()},true);
+  area.addEventListener('mouseleave',function(){pressMsgCancel()},true);
+  // context menu (right-click / long-press fallback on desktop)
+  area.addEventListener('contextmenu',function(e){
+    const msg=msgFromTarget(e.target);if(!msg)return;
+    e.preventDefault();e.stopPropagation();
+    showMsgMenu(e,msg.dataset.uid);
+  },true);
+  // tap to dismiss menu (not fired after long press via _pressFired flag)
+  area.addEventListener('click',function(e){
+    if(window._pressFired){e.stopPropagation();window._pressFired=false;return}
+    const msg=msgFromTarget(e.target);
+    if(msg)hideCtxMenu();
+  },true);
+}
 let ctxMsgId=null;
 let _msgUids=(window._msgUids=window._msgUids||0);
 function ensureMsgUid(m){if(m&&!m.uid)m.uid='m'+(_msgUids++);return m&&m.uid}
@@ -793,6 +827,7 @@ function renderMsgs(c){
   const area=document.getElementById('msgArea');
   let html='';(c.msgs||[]).forEach(day=>{html+=`<div class="day-wrap"><span class="day-chip">${day.d}</span></div>`+day.m.map(msgBubble).join('')});
   area.innerHTML=html;area.scrollTop=area.scrollHeight;
+  initMsgPressDeleg();
 }
 function addToday(c){const l='Сегодня';let d=c.msgs.find(x=>x.d===l);if(!d){d={d:l,m:[]};c.msgs.push(d)}return d}
 function nowTime(){const n=new Date();return n.getHours()+':'+String(n.getMinutes()).padStart(2,'0')}
@@ -1625,6 +1660,7 @@ function renderCommunityMessages(c){
     }).join('');
   }
   area.innerHTML=html;area.scrollTop=area.scrollHeight;
+  initMsgPressDeleg();
 }
 function showCommunityMembers(id){
   const list=communities.channels.concat(communities.groups);
