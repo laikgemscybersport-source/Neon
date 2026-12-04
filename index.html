@@ -1557,21 +1557,36 @@ let notifOn=false;
 function loadNotifPref(){try{notifOn=localStorage.getItem('neon_notif')==='1'}catch(e){}}
 function saveNotifPref(){try{localStorage.setItem('neon_notif',notifOn?'1':'0')}catch(e){}}
 function notifSupported(){
-  return ('Notification' in window && !!window.Notification) || (window.webkitNotifications && !!window.webkitNotifications);
+  // Modern browsers expose window.Notification. Some older mobile/webview variants
+  // expose webkitNotifications, or define Notification lazily. Accept either.
+  if('Notification' in window)return !!window.Notification;
+  if(window.webkitNotifications)return true;
+  // Some WebViews expose NotificationConstructor under a different name; treat presence
+  // of the constructor as support.
+  return typeof window.Notification === 'function';
 }
 function checkNotifPermission(){
-  if(window.Notification&&'permission' in window.Notification)return window.Notification.permission;
-  // legacy webkitNotifications: check via its checkPermission, 0 = granted
-  try{ if(window.webkitNotifications)return window.webkitNotifications.checkPermission()===0?'granted':(window.webkitNotifications.checkPermission()===1?'default':'denied'); }catch(e){}
+  if(window.Notification&&typeof window.Notification.permission==='string')return window.Notification.permission;
+  // legacy webkitNotifications: check via its checkPermission, 0 = granted,1=default,2=denied
+  try{ if(window.webkitNotifications&&typeof window.webkitNotifications.checkPermission==='function'){const c=window.webkitNotifications.checkPermission();return c===0?'granted':(c===1?'default':'denied')} }catch(e){}
   return 'default';
 }
 function updateNotifUI(){
   const t=document.getElementById('notifToggle');const s=document.getElementById('notifState');
   if(!t||!s)return;
   const perm=checkNotifPermission();
-  if(!notifSupported()){t.classList.remove('on');s.textContent='не поддерживается';t.onclick=function(){toast('Уведомления не поддерживаются этим браузером')};return}
+  if(!notifSupported()){
+    t.classList.remove('on');
+    // If we are on a supported browser but Notification didn't surface yet, guide the user;
+    // otherwise clearly state unsupported + the HTTPS requirement.
+    if(!window.isSecureContext || location.protocol==='file:') s.textContent='нужно https://';
+    else s.textContent='не поддерживается';
+    t.onclick=function(){ toast('Уведомления не поддерживаются этим браузером. Для работы нужен HTTPS-адрес (откройте сайт по https://).'); };
+    return;
+  }
   const granted=!notifOn?false:(perm==='granted');
   t.classList.toggle('on',granted);
+  t.onclick=function(){toggleNotifs(this)};
   if(!notifOn){s.textContent='выкл'}
   else if(perm==='default'){s.textContent='нажмите для доступа'}
   else if(perm==='granted'){s.textContent='включены ✓'}
