@@ -152,6 +152,17 @@
   .ctx.active,.ctx-share.active{display:block;animation:slideIn .18s ease}
   .ctx .setting-row,.ctx-share .setting-row{padding:14px 16px}
   .ctx .mi,.ctx-share .mi{width:34px;height:34px;border-radius:9px;background:var(--panel2);display:flex;align-items:center;justify-content:center;font-size:16px;flex:none}
+  /* Telegram-style voice message */
+  .voice-tg{display:flex;align-items:center;gap:10px;min-width:220px;max-width:280px;padding:2px 0}
+  .wv-play{width:38px;height:38px;border-radius:50%;flex:none;background:rgba(255,255,255,.9);display:flex;align-items:center;justify-content:center;font-size:15px;padding-left:3px;box-shadow:0 1px 6px rgba(0,0,0,.25)}
+  .wv-mid{flex:1;min-width:0}
+  .wv-wave{display:flex;align-items:center;gap:2.5px;height:26px;margin-bottom:2px}
+  .wv-bar{width:3px;border-radius:2px;background:rgba(160,190,220,.55)}
+  .wv-wave[data-out="1"] .wv-bar{background:rgba(210,232,255,.65) !important}
+  .wv-play.playing .wv-bar-active,.wv-wave.wv-playing .wv-bar{background:var(--accent2)}
+  .wv-info{font-size:11px;display:flex;align-items:center;gap:3px;margin-top:2px;white-space:nowrap}
+  .wv-dot{width:7px;height:7px;border-radius:50%;background:var(--accent2);flex:none;margin-left:3px}
+  @keyframes wvActive{0%,100%{transform:scaleY(.7);opacity:.5}50%{transform:scaleY(1);opacity:1}}
   @keyframes slideIn{from{transform:translateY(14px);opacity:0}to{transform:none;opacity:1}}
   .switch.dark{background:var(--violet)}.switch.dark::after{left:20px}
 
@@ -635,6 +646,7 @@ function lastTime(c){let seg;const flat=[];(c.msgs||[]).forEach(d=>d.m.forEach(m
 
 function msgBubble(m){
   const out=m.out;let body='';
+  ensureMsgUid(m);
   switch(m.t){
     case 'image':body=`<a href="${esc(m.src)}" target="_blank"><img class="photo" src="${esc(m.src)}" alt="фото"></a>`;break;
     case 'video':body=`<video class="vm" src="${esc(m.src)}" controls playsinline></video>`;break;
@@ -656,7 +668,25 @@ function msgBubble(m){
   return `<div class="msg ${out?'out':'in'}" data-uid="${m.uid}">
     <div class="bubble">${out?'':`<div class="who">${esc(m.who||'')}</div>`}${body}<div class="meta">${m.time||'12:04'} ${out?'✓✓':''}</div></div>${react}</div>`;
 }
-function audioCard(m,out){return m.src?`<div class="voice-frame"><button class="attach-btn" style="font-size:14px;background:rgba(255,255,255,.15);width:34px;height:34px" onclick="togglePlay(this,m.src)">▶</button><div style="flex:1;min-width:0"><div style="font-weight:600;font-size:13px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap">${esc(m.name||'audio')}</div><div style="font-size:11px;opacity:.8">${m.size||''} · ${m.dur||''}</div></div></div><audio src="${esc(m.src)}"></audio>`:`<div class="file-card"><div class="file-ico">🎵</div><div style="flex:1"><div style="font-weight:600;font-size:13px">${esc(m.name||'Аудио')}</div><div style="font-size:11px;opacity:.8">${m.dur||''}</div></div>🎧</div>`}
+function waveBars(seed,n){const bars=[];let s=(seed||0);for(let i=0;i<(n||28);i++){s=(s*31+7)%13;const h=6+((s+i*3)%14);bars.push(h)}return bars}
+function audioCard(m,out){
+  if(!m.src)return `<div class="file-card"><div class="file-ico">🎵</div><div style="flex:1"><div style="font-weight:600;font-size:13px">${esc(m.name||'Аудио')}</div><div style="font-size:11px;opacity:.8">${m.dur||''}</div></div>🎧</div>`;
+  const dur=m.dur||'0:00';
+  const size=m.size||'';
+  const bars=waveBars(m.dur?parseInt(m.dur.replace(/[^0-9]/g,''),10):m.uid?m.uid.length:3,30);
+  const wave=bars.map((h,i)=>`<span class="wv-bar" style="height:${h}px" data-i="${i}"></span>`).join('');
+  const unplayed=!m.played?'<span class="wv-dot"></span>':'';
+  const tcol=out?'#bfe0ff':'#93a1ad';
+  const uidAttr=(m.uid||'').replace(/"/g,'');
+  return `<div class="voice-tg" ${out?'data-out="1"':''} data-uid="${uidAttr}">
+    <button class="wv-play" onclick="toggleVoiceMsg(this)" style="color:${out?'#0b0f14':'#fff'}">▶</button>
+    <div class="wv-mid">
+      <div class="wv-wave" data-out="${out?'1':'0'}">${wave}</div>
+      <div class="wv-info" style="color:${tcol}"><span>${dur}</span>${size?`<span> · ${size}</span>`:''}${unplayed}</div>
+    </div>
+    <audio src="${esc(m.src)}" preload="metadata"></audio>
+  </div>`;
+}
 
 // ============ MESSAGE CONTEXT MENU ============
 // Delegated long-press using capture phase: works even over nested
@@ -1166,6 +1196,30 @@ function finishVoice(){
 }
 function togglePlay(btn,src){const audio=btn.closest('.bubble').querySelector('audio');if(!audio)return;if(audio.paused){audio.play();btn.textContent='⏸'}else{audio.pause();btn.textContent='▶'}audio.onended=()=>btn.textContent='▶'}
 function playVoice(btn){const src=btn.closest('.bubble').querySelector('audio');if(!src)return;if(src.paused){src.play();btn.textContent='⏸'}else{src.pause();btn.textContent='▶'}src.onended=()=>btn.textContent='▶'}
+function toggleVoiceMsg(btn){
+  const voice=btn.closest('.voice-tg');if(!voice)return;
+  const uid=voice.getAttribute('data-uid')||'';
+  const audio=voice.querySelector('audio');if(!audio){toast('Аудио недоступно');return}
+  const wave=voice.querySelector('.wv-wave');
+  const playRef=()=>{audio.play().then(()=>{btn.textContent='⏸';btn.classList.add('playing');if(wave)wave.classList.add('wv-playing');if(!voice.dataset.playon)markVoicePlayed(uid)}).catch(()=>{})};
+  if(audio.paused){
+    // stop any other playing voice
+    document.querySelectorAll('.wv-play.playing').forEach(b=>{ if(b===btn)return; try{ b.closest('.voice-tg').querySelector('audio').pause(); }catch(e){} b.textContent='▶'; b.classList.remove('playing'); const w=b.closest('.voice-tg')?.querySelector('.wv-wave'); if(w)w.classList.remove('wv-playing'); });
+    playRef();
+  } else {
+    audio.pause();btn.textContent='▶';btn.classList.remove('playing');if(wave)wave.classList.remove('wv-playing');
+  }
+  audio.onended=()=>{btn.textContent='▶';btn.classList.remove('playing');if(wave)wave.classList.remove('wv-playing');markVoicePlayed(uid)};
+}
+function markVoicePlayed(uid){
+  try{
+    const list=chatMessagesList();
+    const m=list.find(x=>x.uid===uid);
+    if(m){m.played=true;}
+    const dot=document.querySelector('.voice-tg .wv-dot');
+    if(dot)dot.style.display='none';
+  }catch(e){}
+}
 
 // ============ GEO ============
 let curGeo=null;
