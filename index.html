@@ -1881,7 +1881,9 @@ function renderCommunityMessages(c){
     // preserve attachment types (photo/video/file/music/geo/event) via msgBubble
     html=(c.messages||[]).map(m=>{
       const out=m.out!=null?m.out:(m.who===me.name||m.out);
+      ensureMsgUid(m); // ensure the STORED message has a stable uid (so menus can find it)
       const msg=Object.assign({}, m);
+      msg.uid=m.uid;
       msg.out=out;
       msg.who=m.who||m.sender||'';
       // non-text attachments store payload in dedicated fields; fall back to text
