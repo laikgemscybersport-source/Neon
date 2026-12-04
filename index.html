@@ -1631,6 +1631,32 @@ function pushNotif(title,body){
     else if(window.webkitNotifications)window.webkitNotifications.createNotification('',title,body).show();
   }catch(e){}
 }
+function notifyRequestPermission(){
+  return new Promise(res=>{
+    if(window.Notification&&window.Notification.requestPermission){
+      try{ const r=window.Notification.requestPermission(); if(r&&r.then) r.then(p=>res(p==='granted'?'granted':(p==='denied'?'denied':'default'))).catch(()=>res('default')); return; }catch(e){}
+      // callback style fallback
+      try{ window.Notification.requestPermission(p=>res(p==='granted'?'granted':(p==='denied'?'denied':'default'))); }catch(e2){ res('default'); }
+      return;
+    }
+    if(window.webkitNotifications){ try{ window.webkitNotifications.requestPermission(); }catch(e){} setTimeout(()=>res(checkNotifPermission()),400); return; }
+    res('default');
+  });
+}
+function autoRequestNotifs(){
+  // Only auto-ask on a secure (HTTPS) context; never on file:// or plain http.
+  if(!window.isSecureContext)return;
+  // Only ask if the user hasn't already decided and hasn't manually disabled.
+  const perm=checkNotifPermission();
+  if(perm!=='default')return;
+  // Defer slightly so it happens after the welcome toast / first paint.
+  setTimeout(()=>{
+    notifyRequestPermission().then(p=>{
+      if(p==='granted'){ notifOn=true; saveNotifPref(); } else { notifOn=false; }
+      updateNotifUI();
+    });
+  }, 800);
+}
 // ============ AUTH / LOGIN ============
 let currentUser=null; // {name,email,pic,provider}
 
@@ -1693,6 +1719,8 @@ function finishLogin(){
   const l=document.getElementById('login');if(l)l.classList.remove('active');
   renderAvatar();
   toast('Добро пожаловать, '+currentUser.name+' '+emojiHi());
+  // Ask for notification permission once if the user hasn't decided yet.
+  autoRequestNotifs();
 }
 function emojiHi(){return '👋'}
 function renderAvatar(){
@@ -2098,6 +2126,7 @@ if(!loadSession()){
   if(l)l.classList.add('active');
 } else {
   renderAvatar();
+  autoRequestNotifs();
 }
 </script>
 </body>
