@@ -421,9 +421,6 @@
 <!-- ===== PERMISSIONS ===== -->
 <div class="pop" id="pop-perm">
 
-<!-- ===== CONTEXT MENU OVERLAYS ===== -->
-<div class="ctx" id="ctxMenu"></div>
-
 <div class="pop-head"><h3>Разрешения браузера</h3><button class="back-btn" onclick="togglePerm('close')">✕</button></div>
   <div class="pop-scroll">
     <p style="color:var(--text2);font-size:13px;line-height:1.5;margin:0 0 12px">Neon использует возможности устройства. Нажмите «Разрешить» у нужного пункта — браузер покажет свой запрос. Разрешить всё — один запрос микрофона + камеры, затем геолокации.</p>
@@ -451,6 +448,9 @@
 <input type="file" id="filePickImg" accept="image/*,.png,.jpg,.jpeg,.gif,.webp" class="go-upload">
 
 <div class="toast" id="toast"></div>
+
+<!-- ===== CONTEXT MENU (chat hold / ⋮) — inside .phone so it displays ===== -->
+<div class="ctx" id="ctxMenu"></div>
 
 <!-- ===== LOGIN ===== -->
 <div class="login" id="login">
