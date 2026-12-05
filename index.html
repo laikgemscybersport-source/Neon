@@ -566,7 +566,7 @@ function renderChats(filter='',tab='all'){
   if(f&&tab==='all'){
     const users=getUsers();
     const q=f.replace(/^@/,'').toLowerCase();
-    const found=Object.values(users).filter(u=>u.user&&u.user.toLowerCase().includes(q)||u.name&&u.name.toLowerCase().includes(q));
+    const found=Object.values(users).filter(u=>(u.user&&u.user.toLowerCase().includes(q))||(u.name&&u.name.toLowerCase().includes(q))||(u.email&&u.email.toLowerCase().includes(q)));
     if(found.length){
       html=`<div class="pinned">Люди по запросу</div>`+found.map(u=>{
         const ul=u.user?`@${esc(u.user)}`:'';
