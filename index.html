@@ -1393,11 +1393,21 @@ function testPeriph(){toggleCam('close');toast('Тест периферии: в�
 // ============ CONTACTS ============
 function renderContacts(){const el=document.getElementById('contactList');const list=regUsers();el.innerHTML=list.length?list.map(c=>`<div class="chat-row" onclick="openChat('${c.id}')">${avHTML(c)}<div class="chat-mid"><div class="chat-name">${esc(c.name)}${c.status==='online'?'<span style="font-size:10px;color:var(--green);margin-left:4px">●в сети</span>':''}</div><div class="chat-preview">${c.user?'@'+esc(c.user):c.email}</div></div><span style="font-size:18px;color:var(--text2)">💬</span></div>`).join(''):`<div style="text-align:center;color:var(--text2);padding:40px 20px;font-size:14px">Нет зарегистрированных пользователей<br>Пока живой список пуст — добавьте аккаунт, и он появится здесь.</div>`}
 function renderProfileMini(){
-  // list ALL registered users (from localStorage accounts) as contacts incl. self
+  // list ALL registered users as contacts, incl. self and other users
+  // found among community members (regardless of which browser account list they're in)
   const el=document.getElementById('contactList');if(!el)return;
-  const list=regUsers(true);
-  let html=`<div class="s-section" style="padding-top:6px">Контакты LAIKGEMS</div>`+
-    (list.length?list.map(c=>`<div class="chat-row" onclick="openChat('${c.id}')">${avHTML(c)}<div class="chat-mid"><div class="chat-name">${esc(c.name)}${c.status==='online'?'<span style="font-size:10px;color:var(--green);margin-left:4px">●в сети</span>':''}</div><div class="chat-preview">${c.user?'@'+esc(c.user):c.email}</div></div><span style="font-size:18px;color:var(--text2)">💬</span></div>`).join(''):`<div style="text-align:center;color:var(--text2);padding:30px 20px;font-size:14px">Пока нет зарегистрированных пользователей.</div>`);
+  const meEmail=currentUser&&currentUser.email?currentUser.email.toLowerCase():null;
+  const map={};
+  regUsers(true).forEach(c=>map[c.email.toLowerCase()]=c);
+  // merge other registered users from community members / chat sessions
+  const pickComm=obj=>{Object.values(obj||{}).forEach(c=>(c.members||[]).forEach(m=>{const e=m&&m.email?String(m.email).toLowerCase():null;if(e&&!map[e])map[e]={id:'u_'+encodeURIComponent(e),email:e,name:m.name||e,init:((m.name||'')[0]||'?').toUpperCase(),color:regColor(e),online:true,user:'',bio:'',pic:'',status:'online',pinned:false,unread:0,time:'',preview:''}}));};
+  pickComm(communities&&communities.groups);
+  pickComm(communities&&communities.channels);
+  const list=Object.values(map);
+  // sort: self first, then the rest alphabetically
+  list.sort((a,b)=>{const as=a.email===meEmail?0:1;const bs=b.email===meEmail?0:1;return as-bs||(a.name||'').localeCompare(b.name||'','ru')});
+  let html=`<div class="s-section" style="padding-top:6px">Контакты LAIKGEMS · ${list.length}</div>`+
+    (list.length?list.map(c=>{const isMe=c.email===meEmail;return `<div class="chat-row" onclick="openChat('${c.id}')">${avHTML(c)}<div class="chat-mid"><div class="chat-name">${esc(c.name)}${isMe?'<span style="font-size:10px;color:var(--green);margin-left:5px">это вы</span>':''}${c.status==='online'?'<span style="font-size:10px;color:var(--green);margin-left:4px">●в сети</span>':''}</div><div class="chat-preview">${c.user?'@'+esc(c.user):c.email}</div></div><span style="font-size:18px;color:var(--text2)">💬</span></div>`}).join(''):`<div style="text-align:center;color:var(--text2);padding:30px 20px;font-size:14px">Пока нет зарегистрированных пользователей.</div>`);
   el.innerHTML=html;
 }
 
