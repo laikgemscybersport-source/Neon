@@ -421,10 +421,10 @@
 
 <div class="pop-head"><h3>Разрешения браузера</h3><button class="back-btn" onclick="togglePerm('close')">✕</button></div>
   <div class="pop-scroll">
-    <p style="color:var(--text2);font-size:13px;line-height:1.5;margin:0 0 12px">Neon использует возможности устройства. Нажмите «Разрешить» у нужного пункта — браузер покажет свой запрос. Разрешить всё — один запрос микрофона + камеры, затем геолокации.</p>
+    <p style="color:var(--text2);font-size:13px;line-height:1.5;margin:0 0 12px">Neon использует возможности устройства. Нажмите «Разрешить» у нужного пункта — браузер покажет свой запрос. Разрешить всё — один запрос микрофона + камеры, затем геолокации и памяти/файлов.</p>
     <button class="big-btn" style="margin-bottom:14px;background:linear-gradient(135deg,var(--green),var(--accent2))" onclick="grantAll()">⚡ Разрешить всё</button>
     <div id="permList"></div>
-    <div style="margin-top:16px;text-align:center;font-size:11px;color:var(--text2);line-height:1.5" id="permNote">Подсказка: если браузер не спрашивает — на телефоне/планшете откройте настройки сайта (значок замка/щита в адресной строке) и включите камеру, микрофон и геолокацию. Если там нет таких пунктов, разрешите доступ к камере/микрофону/геолокации в системных Настройках → Приложения (Конфиденциальность) для Safari/Chrome/браузера.</div>
+    <div style="margin-top:16px;text-align:center;font-size:11px;color:var(--text2);line-height:1.5" id="permNote">Подсказка: если браузер не спрашивает — на телефоне/планшете откройте настройки сайта (значок замка/щита в адресной строке) и включите камеру, микрофон, геолокацию и хранилище. Если там нет таких пунктов, разрешите доступ в системных Настройках → Приложения (Конфиденциальность) для Safari/Chrome/браузера.</div>
   </div>
 </div>
 
@@ -1404,6 +1404,7 @@ const PERMS=[
   {id:'camera',ico:'🎥',name:'Камера',desc:'Видеозвонки, видеокружки, фото'},
   {id:'mic',ico:'🎙',name:'Микрофон',desc:'Голосовые, аудиозвонки'},
   {id:'geo',ico:'📍',name:'Геолокация',desc:'Отправка геопозиции'},
+  {id:'files',ico:'💾',name:'Память и файлы',desc:'Сообщения, вложения, хранилище, скачивание'},
 ];
 
 // ============ ACCENT COLOR ============
@@ -1455,7 +1456,7 @@ function openTV(){
   html+='</div>';
   area.innerHTML=html;area.scrollTop=0;
 }
-const permState={camera:'wait',mic:'wait',geo:'wait'};
+const permState={camera:'wait',mic:'wait',geo:'wait',files:'wait'};
 const permError={};
 // persist granted permission state so you don't re-grant after reload
 function loadPermState(){
@@ -1469,7 +1470,7 @@ function checkContext(){
   const note=document.getElementById('permNote');
   if(!note)return;
   if(!window.isSecureContext){
-    note.innerHTML='⚠ Сейчас страница открыта по незащищённому адресу. Камера, микрофон и геолокация работают <b>только по https:// или локальному файлу</b>. Откройте messenger_v2.html как локальный файл (file://) или разместите на https-хостинге.';
+    note.innerHTML='⚠ Сейчас страница открыта по незащищённому адресу. Камера, микрофон, геолокация и память/файлы работают <b>только по https:// или локальному файлу</b>. Откройте messenger_v2.html как локальный файл (file://) или разместите на https-хостинге.';
   } else {
     note.innerHTML='Браузер сам покажет запрос «Разрешить / Блокировать» при нажатии ниже. Если браузер не спрашивает — откройте настройки сайта (значок замка/щита в адресной строке) и включите камеру, микрофон и геолокацию вручную.';
   }
@@ -1483,7 +1484,7 @@ function permItemDef(p){
   if(st==='denied'&&err)stateTxt+='<br><span style="font-weight:400;font-size:10.5px">'+err+'</span>';
   const btnCls=st==='ok'?'p-btn done':'p-btn'; // never dead: retry always allowed
   const btnTxt=st==='ok'?'Есть':(st==='denied'?'Повторить ⟳':'Разрешить');
-  const icoBg={camera:'rgba(46,166,255,.15)',mic:'rgba(56,208,111,.15)',geo:'rgba(240,89,156,.15)'}[p.id];
+  const icoBg={camera:'rgba(46,166,255,.15)',mic:'rgba(56,208,111,.15)',geo:'rgba(240,89,156,.15)',files:'rgba(255,179,71,.18)'}[p.id];
   return `<div class="perm-item"><div class="p-ico" style="background:${icoBg}">${p.ico}</div>
     <div class="p-mid"><div class="p-name">${p.name}</div><div class="p-desc">${p.desc}</div>
     <div class="p-state ${stateClass}">${stateTxt}</div></div>
@@ -1494,7 +1495,7 @@ function renderPerms(){const el=document.getElementById('permList');el.innerHTML
 function grantAll(){
   toast('Получаем разрешения… нажимайте «Разрешить» в запросах браузера');
   requestMic();
-  setTimeout(()=>{requestCamera();setTimeout(()=>{requestGeo()},700)},700);
+  setTimeout(()=>{requestCamera();setTimeout(()=>{requestGeo();setTimeout(()=>{requestFiles()},500)},500)},500);
 }
 
 // Автопоказ панели разрешений при первом входе на HTTPS, с подсказкой нажать «Разрешить всё».
@@ -1546,8 +1547,35 @@ function requestGeo(){
     (e)=>{permError.geo='Запрос отклонён браузером (код '+e.code+'). Разрешите геолокацию в настройках сайта.';setPerm('geo','denied');renderPerms()},
     {enableHighAccuracy:true,timeout:8000});
 }
+// Доступ к памяти/файлам/хранилищу: проверяем постоянное хранилище (Persistent Storage) и,
+// где возможно, разрешаем через File System Access API (запрос конкретной папки).
+async function requestFiles(){
+  let ok=false;
+  try{
+    if(navigator.storage&&navigator.storage.persisted){
+      const persisted=await navigator.storage.persisted();
+      if(persisted){ok=true}
+      else if(navigator.storage.persist){
+        try{ok=await navigator.storage.persist()}catch(e){}
+      }
+    }else{
+      // fallback: считаем доступным, если есть quota
+      if(navigator.storage&&navigator.storage.estimate)ok=true;
+    }
+  }catch(e){}
+  // Дополнительно пробуем File System Access API для выбора папки (только на https, по жесту)
+  if(!ok && window.showDirectoryPicker){
+    try{
+      const dir=await window.showDirectoryPicker({mode:'readwrite'}).catch(()=>null);
+      if(dir){ok=true}
+    }catch(e){ok=false}
+  }
+  if(ok){permError.files='';setPerm('files','ok')}
+  else{permError.files='Браузер отклонил доступ к памяти/файлам. Включите его в настройках сайта или разрешите хранилище в системных Настройках для браузера.';setPerm('files','denied')}
+  renderPerms();
+}
 function requestPerm(id){
-  const map={camera:requestCamera,mic:requestMic,geo:requestGeo};
+  const map={camera:requestCamera,mic:requestMic,geo:requestGeo,files:requestFiles};
   if(map[id])map[id]();
 }
 function setPerm(id,st){permState[id]=st;savePermState();updatePermSummary()}
@@ -1555,7 +1583,7 @@ function updatePermSummary(){
   const el=document.getElementById('permSummary');if(!el)return;
   const ok=PERMS.filter(p=>permState[p.id]==='ok').length;
   const denied=PERMS.filter(p=>permState[p.id]==='denied').length;
-  el.textContent=ok===3?'Все разрешены ✓':(denied?('Заблокировано '+denied+' · нажмите для повторной попытки'):'Требуется подтверждение');
+  el.textContent=ok===PERMS.length?'Все разрешены ✓':(denied?('Заблокировано '+denied+' · нажмите для повторной попытки'):'Требуется подтверждение');
 }
 function needPerm(id){
   if(permState[id]==='ok')return false;
@@ -1878,9 +1906,31 @@ function openCommunityMenu(id){
     <div style="padding:0 14px">
       ${canManage?`<div class="setting-row" onclick="editCommunity('${id}')"><div class="set-icon" style="background:rgba(46,166,255,.15)">✏️</div><div style="flex:1;font-weight:600">Редактировать ${c.kind==='channels'?'канал':'группу'}</div><span style="font-size:14px">→</span></div>`:''}
       <div class="setting-row" onclick="showCommunityMembers('${id}')"><div class="set-icon" style="background:rgba(46,166,255,.15)">👥</div><div style="flex:1;font-weight:600">${c.kind==='channels'?'Подписчики':'Участники'}</div><span style="font-size:14px">→</span></div>
+      <div class="setting-row" onclick="copyInviteLink('${id}')"><div class="set-icon" style="background:rgba(56,208,111,.15)">🔗</div><div style="flex:1;font-weight:600">Ссылка-приглашение</div><span style="font-size:14px">→</span></div>
       <div class="setting-row" onclick="leaveCommunity('${id}')"><div class="set-icon" style="background:rgba(246,80,80,.15)">🚪</div><div style="flex:1;font-weight:600;color:var(--red)">${leaveWord}</div><span style="font-size:14px">→</span></div>
     </div>`;
   area.innerHTML=html;area.scrollTop=0;
+}
+function copyInviteLink(id){
+  const c=findComm(id);if(!c)return;
+  const base=location.href.split('/').slice(0,-1).join('/')||(location.protocol+'//'+location.host);
+  const kind=c.kind==='channels'?'channel':'group';
+  const link=base+'/#join='+kind+'&id='+encodeURIComponent(c.id);
+  const txt='Neon: присоединиться к '+(c.kind==='channels'?'каналу':'группе')+' «'+c.name+'»\n'+link;
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(()=>toast('Ссылка-приглашение скопирована ✓')).catch(()=>{fallbackCopy(link);toast('Ссылка-приглашение скопирована ✓')});
+  }else{
+    fallbackCopy(link);toast('Ссылка-приглашение скопирована ✓');
+  }
+}
+function fallbackCopy(text){
+  try{
+    const t=document.createElement('textarea');
+    t.value=text;t.style.position='fixed';t.style.opacity='0';
+    document.body.appendChild(t);t.select();
+    document.execCommand('copy');
+    document.body.removeChild(t);
+  }catch(e){}
 }
 function editCommunity(id){
   const c=findComm(id);if(!c)return;
