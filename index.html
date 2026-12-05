@@ -1548,30 +1548,52 @@ function requestGeo(){
     {enableHighAccuracy:true,timeout:8000});
 }
 // Доступ к памяти/файлам/хранилищу: проверяем постоянное хранилище (Persistent Storage) и,
-// где возможно, разрешаем через File System Access API (запрос конкретной папки).
+function isMobileUA(){
+  return /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(navigator.userAgent) || (navigator.maxTouchPoints&&navigator.maxTouchPoints>1);
+}
+// Доступ к памяти/файлам/хранилищу.
+// На телефоне/планшете и в большинстве браузеров файлы приложения хранятся в IndexedDB/localStorage —
+// это работает в iOS Safari и Android Chrome/WebView без отдельного системного разрешения.
+// Persistent Storage и File System Access API (выбор папки) — только как бонус там, где поддержаны.
 async function requestFiles(){
   let ok=false;
-  try{
-    if(navigator.storage&&navigator.storage.persisted){
-      const persisted=await navigator.storage.persisted();
-      if(persisted){ok=true}
-      else if(navigator.storage.persist){
-        try{ok=await navigator.storage.persist()}catch(e){}
-      }
-    }else{
-      // fallback: считаем доступным, если есть quota
-      if(navigator.storage&&navigator.storage.estimate)ok=true;
-    }
-  }catch(e){}
-  // Дополнительно пробуем File System Access API для выбора папки (только на https, по жесту)
-  if(!ok && window.showDirectoryPicker){
+  // 1. IndexedDB полностью доступен даже на iOS/Android — это и есть хранилище вложений.
+  if(!ok && 'indexedDB' in window){
+    try{
+      await new Promise((resolve)=>{
+        let req;
+        try{ req=indexedDB.open('neon_storage_check',1); }catch(e){ resolve(); return; }
+        req.onsuccess=()=>{ const db=req.result; if(db){ try{db.close()}catch(e){} } resolve(); };
+        req.onerror=()=>{ resolve(); };
+        req.onupgradeneeded=()=>{ try{if(req.result)req.result.createObjectStore('k')}catch(e){} };
+        setTimeout(resolve, 1500);
+      });
+      ok=true;
+    }catch(e){ ok=false; }
+  }
+  // 2. localStorage тоже основа хранилища (данные приложения) — считаем доступом на мобильных.
+  if(!ok){
+    try{ localStorage.setItem('__neon_store','1'); localStorage.removeItem('__neon_store'); ok=true; }catch(e){ ok=false; }
+  }
+  // 3. Persistent Storage — бонус на десктопе/где поддержан.
+  if(!ok && navigator.storage&&navigator.storage.persisted){
+    try{ ok=await navigator.storage.persisted()||(navigator.storage.persist?await navigator.storage.persist():false); }catch(e){ ok=false; }
+  }
+  // 4. File System Access API — только на десктопе (по жесту); на мобильных отсутствует.
+  if(!ok && window.showDirectoryPicker && !isMobileUA()){
     try{
       const dir=await window.showDirectoryPicker({mode:'readwrite'}).catch(()=>null);
-      if(dir){ok=true}
-    }catch(e){ok=false}
+      if(dir)ok=true;
+    }catch(e){ ok=false; }
   }
-  if(ok){permError.files='';setPerm('files','ok')}
-  else{permError.files='Браузер отклонил доступ к памяти/файлам. Включите его в настройках сайта или разрешите хранилище в системных Настройках для браузера.';setPerm('files','denied')}
+  if(ok){
+    permError.files='';
+    setPerm('files','ok');
+    toast('Память и файлы: хранилище приложения доступно ✓');
+  }else{
+    permError.files='Не удалось открыть доступ к хранилищу. Проверьте, что включены cookie/хранилище для этого сайта в настройках браузера.';
+    setPerm('files','denied');
+  }
   renderPerms();
 }
 function requestPerm(id){
