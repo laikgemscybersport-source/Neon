@@ -527,9 +527,11 @@ function ensureSession(email){
   return chatSessions[email];
 }
 // registered users as dynamic chat/contact list (no demo bots)
-function regUsers(){
+// includeSelf=true — показать и текущего пользователя (для контактов профиля)
+function regUsers(includeSelf){
   const users=getUsers();const me=currentUser?currentUser:null;
-  return Object.keys(users).filter(k=>!(me&&users[k].email===me.email)).map(k=>{
+  const keys=Object.keys(users).filter(k=>(me&&users[k].email===me.email)?!!includeSelf:true);
+  return keys.map(k=>{
     const u=users[k];
     return {id:'u_'+u.email,email:u.email,name:u.name,init:(u.name||'?').slice(0,1).toUpperCase(),color:regColor(u.email),online:(u.status||'online')!=='offline',user:u.user||'',bio:u.bio||'',pic:u.pic||'',status:u.status||'online',pinned:false,unread:0,time:'',preview:''};
   });
@@ -1391,9 +1393,9 @@ function testPeriph(){toggleCam('close');toast('Тест периферии: в�
 // ============ CONTACTS ============
 function renderContacts(){const el=document.getElementById('contactList');const list=regUsers();el.innerHTML=list.length?list.map(c=>`<div class="chat-row" onclick="openChat('${c.id}')">${avHTML(c)}<div class="chat-mid"><div class="chat-name">${esc(c.name)}${c.status==='online'?'<span style="font-size:10px;color:var(--green);margin-left:4px">●в сети</span>':''}</div><div class="chat-preview">${c.user?'@'+esc(c.user):c.email}</div></div><span style="font-size:18px;color:var(--text2)">💬</span></div>`).join(''):`<div style="text-align:center;color:var(--text2);padding:40px 20px;font-size:14px">Нет зарегистрированных пользователей<br>Пока живой список пуст — добавьте аккаунт, и он появится здесь.</div>`}
 function renderProfileMini(){
-  // list registered users (from localStorage accounts) as contacts — no demo bots
+  // list ALL registered users (from localStorage accounts) as contacts incl. self
   const el=document.getElementById('contactList');if(!el)return;
-  const list=regUsers();
+  const list=regUsers(true);
   let html=`<div class="s-section" style="padding-top:6px">Контакты LAIKGEMS</div>`+
     (list.length?list.map(c=>`<div class="chat-row" onclick="openChat('${c.id}')">${avHTML(c)}<div class="chat-mid"><div class="chat-name">${esc(c.name)}${c.status==='online'?'<span style="font-size:10px;color:var(--green);margin-left:4px">●в сети</span>':''}</div><div class="chat-preview">${c.user?'@'+esc(c.user):c.email}</div></div><span style="font-size:18px;color:var(--text2)">💬</span></div>`).join(''):`<div style="text-align:center;color:var(--text2);padding:30px 20px;font-size:14px">Пока нет зарегистрированных пользователей.</div>`);
   el.innerHTML=html;
