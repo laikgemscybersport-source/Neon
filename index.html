@@ -553,6 +553,36 @@ function allRegisteredUsers(includeSelf){
   if(!includeSelf)list=list.filter(u=>u.email!==meEmail);
   return list;
 }
+// ============ MY CONTACTS (personal, per local profile) ============
+// Stored per current user email: map { ownerEmail: [ ['contactEmail','name'], ... ] }
+function myContactsStoreKey(){return 'neon_mycontacts'}
+function getMyContactsRaw(){try{return JSON.parse(localStorage.getItem(myContactsStoreKey())||'{}')}catch(e){return {}}}
+function saveMyContactsRaw(o){try{localStorage.setItem(myContactsStoreKey(),JSON.stringify(o))}catch(e){}}
+function myOwnerKey(){return (currentUser&&currentUser.email?String(currentUser.email).toLowerCase():'guest')}
+function getMyContacts(){
+  const raw=getMyContactsRaw();const arr=raw[myOwnerKey()]||[];
+  return arr.filter(x=>x&&x[0]);
+}
+function isMyContact(email){
+  if(!email)return false;
+  const e=String(email).toLowerCase();
+  return getMyContacts().some(x=>x[0]===e);
+}
+function toggleMyContact(email){
+  if(!email||!currentUser||!currentUser.email){toast('Войдите, чтобы добавить в контакты');return}
+  const e=String(email).toLowerCase();
+  const raw=getMyContactsRaw();const list=raw[myOwnerKey()]||[];
+  const idx=list.findIndex(x=>x[0]===e);
+  if(idx>=0){list.splice(idx,1);toast('Удалено из контактов')}
+  else{
+    const all=allRegisteredUsers(true).find(u=>u.email===e);
+    list.push([e,all?all.name:(e.split('@')[0]||e)]);
+    toast('Добавлено в контакты ✓');
+  }
+  raw[myOwnerKey()]=list;saveMyContactsRaw(raw);
+  renderProfileMini();
+  if(activeChatId)renderChats(document.getElementById('chatSearch').value,currentTab());
+}
 // boot to register; correct init to 2 letters if present
 function regColor(email){let h=0;for(let i=0;i<email.length;i++)h=(h*31+email.charCodeAt(i))>>>0;const pal=['linear-gradient(135deg,#2a2f45,#3a4a8a)','linear-gradient(135deg,#3a2f6a,#8a3ad0)','linear-gradient(135deg,#0f3a3a,#1f8a7a)','linear-gradient(135deg,#5a2a3a,#d04a6a)','linear-gradient(135deg,#2a4a1a,#4a9a2a)','linear-gradient(135deg,#5a4a1a,#b08a2a)','linear-gradient(135deg,#123a5a,#2a8ac0)'];return pal[h%pal.length]}
 // resolve a chat: stored registered session (u_<email>) or demo container
@@ -1423,7 +1453,18 @@ function renderProfileMini(){
   const list=Object.values(map);
   // sort: self first, then the rest alphabetically
   list.sort((a,b)=>{const as=a.email===meEmail?0:1;const bs=b.email===meEmail?0:1;return as-bs||(a.name||'').localeCompare(b.name||'','ru')});
-  let html=`<div class="s-section" style="padding-top:6px">Контакты LAIKGEMS · ${list.length}</div>`+
+  let html='';
+  // My contacts (personally added) shown first
+  const myC=getMyContacts();
+  if(myC.length){
+    const rows=myC.map(([em,nm])=>{
+      const found=list.find(x=>x.email===em)||{id:'u_'+encodeURIComponent(em),email:em,name:nm||em,init:((nm||em)[0]||'?').toUpperCase(),color:regColor(em),online:true,user:'',status:'online'};
+      const isMe=em===meEmail;
+      return `<div class="chat-row" onclick="openChat('${found.id}')">${avHTML(found)}<div class="chat-mid"><div class="chat-name">${esc(found.name)}${isMe?'<span style="font-size:10px;color:var(--green);margin-left:5px">это вы</span>':''}${found.online?'<span style="font-size:10px;color:var(--green);margin-left:4px">●в сети</span>':''}</div><div class="chat-preview">${found.user?'@'+esc(found.user):esc(found.email)}</div></div><span style="font-size:18px;color:var(--text2)">💬</span></div>`;
+    }).join('');
+    html+=`<div class="s-section" style="padding-top:6px">Мои контакты · ${myC.length}</div>`+rows;
+  }
+  html+=`<div class="s-section" style="padding-top:6px">Контакты LAIKGEMS · ${list.length}</div>`+
     (list.length?list.map(c=>{const isMe=c.email===meEmail;return `<div class="chat-row" onclick="openChat('${c.id}')">${avHTML(c)}<div class="chat-mid"><div class="chat-name">${esc(c.name)}${isMe?'<span style="font-size:10px;color:var(--green);margin-left:5px">это вы</span>':''}${c.status==='online'?'<span style="font-size:10px;color:var(--green);margin-left:4px">●в сети</span>':''}</div><div class="chat-preview">${c.user?'@'+esc(c.user):c.email}</div></div><span style="font-size:18px;color:var(--text2)">💬</span></div>`}).join(''):`<div style="text-align:center;color:var(--text2);padding:30px 20px;font-size:14px">Пока нет зарегистрированных пользователей.</div>`);
   el.innerHTML=html;
 }
@@ -2146,7 +2187,8 @@ function showProfile(email){
   const person=target||me;
   const init=(person.name||'Г').slice(0,2).toUpperCase();
   const area=document.getElementById('msgArea');
-  const changeTheir=isSelf?'<button class="big-btn" style="margin-top:16px;max-width:220px;background:var(--panel2);color:var(--text)" onclick="editProfile()">✏️ Редактировать профиль</button>':'';
+  const inContacts=!isSelf&&isMyContact(person.email);
+  const changeTheir=isSelf?'<button class="big-btn" style="margin-top:16px;max-width:220px;background:var(--panel2);color:var(--text)" onclick="editProfile()">✏️ Редактировать профиль</button>':`<button class="big-btn" style="margin-top:16px;max-width:240px;${inContacts?'background:var(--panel2);color:var(--text)':''}" onclick="toggleMyContact('${esc(person.email)}')">${inContacts?'Вы в моих контактах ✓ — удалить':'➕ Добавить в контакты'}</button>`;
   const st=person.status||'online';
   const stHTML=presenceHTML(st);
 
