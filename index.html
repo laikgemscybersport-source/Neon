@@ -222,6 +222,7 @@
   .lf-err.show{display:block}
   .login-form .g-btn{max-width:none;width:100%}
 </style>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
 <div class="phone" id="app">
@@ -461,6 +462,8 @@
     <input class="lf-in" id="regPass" type="password" placeholder="Пароль" autocomplete="new-password">
     <div class="lf-err" id="gError"></div>
     <button class="g-btn" onclick="registerLogin()">Регистрация / Вход</button>
+    <div style="display:flex;align-items:center;gap:10px;margin:6px 0;color:var(--text2);font-size:12px"><span style="flex:1;height:1px;background:var(--line)"></span>или<span style="flex:1;height:1px;background:var(--line)"></span></div>
+    <div style="width:100%;display:flex;justify-content:center" id="googleBtn"></div>
     <button class="g-btn anon" onclick="anonLogin()">▶ Войти без аккаунта</button>
   </div>
   <div class="hint">Аккаунт сохраняется в этом браузере (localStorage). Логин и пароль никуда не отправляются. «Без аккаунта» — быстрый вход гостем.</div>
@@ -571,6 +574,20 @@ function isMyContact(email){
 function toggleMyContact(email){
   if(!email||!currentUser||!currentUser.email){toast('Войдите, чтобы добавить в контакты');return}
   const e=String(email).toLowerCase();
+  if(serverEnabled()){
+    // server mode: POST add or DELETE remove via API, then refresh mirror
+    if(isMyContact(e)){
+      apiFetch('/api/contacts?email='+encodeURIComponent(e),{method:'DELETE'})
+        .then(()=>{toast('Удалено из контактов');serverRefresh();})
+        .catch(err=>toast(err.message));
+    }else{
+      const all=allRegisteredUsers(true).find(u=>u.email===e);
+      apiFetch('/api/contacts',{method:'POST',body:JSON.stringify({email:e,name:all?all.name:(e.split('@')[0]||e)})})
+        .then(()=>{toast('Добавлено в контакты ✓');serverRefresh();})
+        .catch(err=>toast(err.message));
+    }
+    return;
+  }
   const raw=getMyContactsRaw();const list=raw[myOwnerKey()]||[];
   const idx=list.findIndex(x=>x[0]===e);
   if(idx>=0){list.splice(idx,1);toast('Удалено из контактов')}
@@ -583,6 +600,34 @@ function toggleMyContact(email){
   renderProfileMini();
   if(activeChatId)renderChats(document.getElementById('chatSearch').value,currentTab());
 }
+// Load chat history for a direct peer from the server and merge into the local session.
+async function loadServerChat(peer){
+  if(!serverEnabled()||!serverToken)return;
+  try{
+    const j=await apiFetch('/api/chat?with='+encodeURIComponent(peer),{method:'GET'});
+    if(j&&j.messages&&j.messages.length){
+      const s=ensureSession(peer);
+      const seen=new Set();
+      (s.msgs||[]).forEach(seg=>(seg.m||[]).forEach(m=>seen.add(m.v)));
+      const newSegs=[];
+      j.messages.forEach(m=>{
+        const myOut=String(m.from||'').toLowerCase()===(currentUser&&currentUser.email?String(currentUser.email).toLowerCase():'');
+        const text=m.text||'';
+        if(seen.has(text))return;
+        let day=newSegs.find(x=>x.d==='Сегодня');
+        if(!day){day={d:lblDay(),m:[]};newSegs.push(day);}
+        day.m.push({who:myOut?'':uerName(m.from),out:myOut,t:'text',v:text,time:fmtServerTime(m.time)});
+        seen.add(text);
+      });
+      // merge into existing
+      s.msgs=s.msgs||[];newSegs.forEach(seg=>{const ex=s.msgs.find(x=>x.d===seg.d);if(ex)ex.m=ex.m.concat(seg.m);else s.msgs.push(seg);});
+      saveSessions();renderMsgs(chatFor('u_'+encodeURIComponent(peer)));
+    }
+  }catch(e){}
+}
+function lblDay(){const n=new Date();const wd=['Воскресенье','Понедельник','Вторник','Среда','Четверг','Пятница','Суббота'][n.getDay()];return 'Сегодня'}
+function uerName(email){const u=getUsers()[String(email||'').toLowerCase()];return u?u.name:email}
+function fmtServerTime(iso){if(!iso)return'';const d=new Date(iso);return d.getHours()+':'+String(d.getMinutes()).padStart(2,'0')}
 // boot to register; correct init to 2 letters if present
 function regColor(email){let h=0;for(let i=0;i<email.length;i++)h=(h*31+email.charCodeAt(i))>>>0;const pal=['linear-gradient(135deg,#2a2f45,#3a4a8a)','linear-gradient(135deg,#3a2f6a,#8a3ad0)','linear-gradient(135deg,#0f3a3a,#1f8a7a)','linear-gradient(135deg,#5a2a3a,#d04a6a)','linear-gradient(135deg,#2a4a1a,#4a9a2a)','linear-gradient(135deg,#5a4a1a,#b08a2a)','linear-gradient(135deg,#123a5a,#2a8ac0)'];return pal[h%pal.length]}
 // resolve a chat: stored registered session (u_<email>) or demo container
@@ -1048,7 +1093,16 @@ function sendMsg(){
   addToday(c).m.push({who:'',out:true,t:'text',v:v,time:nowTime()});
   c.preview=v;c.time='сейчас';inp.value='';
   renderMsgs(c);renderChats(document.getElementById('chatSearch').value,currentTab());inp.focus();
-  if(String(activeChatId).indexOf('u_')===0)saveSessions();
+  if(String(activeChatId).indexOf('u_')===0){
+    saveSessions();
+    // server mode: persist the message to the shared peer on the backend
+    if(serverEnabled()&&serverToken&&currentUser&&currentUser.email){
+      const peer=decodeURIComponent(String(activeChatId).slice(2));
+      apiFetch('/api/message',{method:'POST',body:JSON.stringify({to:peer,text:v})})
+        .then(()=>{loadServerChat(peer);})
+        .catch(()=>{});
+    }
+  }
   maybeReply(c);
 }
 function maybeReply(c){
@@ -1793,6 +1847,69 @@ function autoRequestNotifs(){
 // ============ AUTH / LOGIN ============
 let currentUser=null; // {name,email,pic,provider}
 
+// ---- server-backed data (LAIKGEMS backend) ----
+// When served from the backend (http(s)://host:PORT), we talk REST API.
+// When opened as file:// we keep the old localStorage behavior (offline/local DB).
+const API_ORIGIN=(function(){
+  try{
+    // 1. Explicit server URL set by the user (e.g. cloud backend) — highest priority.
+    const saved=localStorage.getItem('neon_server');
+    if(saved&&/^https?:\/\//.test(saved))return saved.replace(/\/+$/,'');
+    const h=location.hostname||'';
+    if(location.protocol==='file:')return null;                                  // local file mode
+    if(/^(localhost|127\.0\.0\.1|::1)$/i.test(h))return location.origin;          // local server on same origin
+    if(location.origin.indexOf('github.io')>=0)return null;                       // GH pages static: keep local unless neon_server set
+    return location.origin;                                                       // custom domain served by backend? optimistic
+  }catch(e){return null}
+})();
+let serverToken=null;
+try{ serverToken=localStorage.getItem('neon_token')||null; }catch(e){}
+const serverAuthHdr=()=>({ 'Content-Type':'application/json' ,'Authorization':serverToken?('Bearer '+serverToken):'' });
+const serverEnabled=()=>!!API_ORIGIN;
+
+async function apiFetch(path,opts){
+  if(!serverEnabled())throw new Error('server off');
+  const r=await fetch(API_ORIGIN+path,Object.assign({headers:serverAuthHdr(),method:'GET'},opts||{}));
+  if(r.status===401){ if(serverToken){/* maybe expired */} }
+  const ct=r.headers.get('content-type')||'';
+  if(/json/i.test(ct)){const j=await r.json();if(!r.ok)throw new Error(j.error||'API '+r.status);return j}
+  if(!r.ok)throw new Error('API '+r.status);
+  return r.text();
+}
+// Mirror server user registry + contacts into the local structures the UI already uses.
+// Keeps the rest of the app working unchanged while the data lives on the server.
+async function serverRefresh(){
+  if(!serverEnabled()||!serverToken)return;
+  try{
+    const j=await apiFetch('/api/me',{method:'GET'});
+    if(j&&j.user){
+      // keep the stored profile in sync
+      const merged=Object.assign({},currentUser||{},j.user,{provider:'account'});
+      currentUser=merged;
+      try{localStorage.setItem('neon_user',JSON.stringify(merged))}catch(e){}
+      renderAvatar();
+    }
+  }catch(e){}
+  try{
+    const uj=await apiFetch('/api/users',{method:'GET'});
+    if(uj&&uj.users){
+      const map={};
+      uj.users.forEach(u=>{map[u.email]=Object.assign({},u,{pass:'server',status:u.status||'online',created:Date.now()});});
+      try{localStorage.setItem('neon_users',JSON.stringify(map))}catch(e){}
+    }
+  }catch(e){}
+  try{
+    const cj=await apiFetch('/api/contacts',{method:'GET'});
+    if(cj&&cj.contacts){
+      const o={};o[(currentUser&&currentUser.email?String(currentUser.email).toLowerCase():'guest')]=cj.contacts.map(c=>[c.email,c.name]);
+      try{localStorage.setItem('neon_mycontacts',JSON.stringify(o))}catch(e){}
+    }
+  }catch(e){}
+  renderContacts&&renderContacts();
+  renderProfileMini&&renderProfileMini();
+  renderChats&&(typeof document!=='undefined'&&document.getElementById('chatSearch')?renderChats(document.getElementById('chatSearch').value,currentTab()):0);
+}
+
 function gShowError(msg){const el=document.getElementById('gError');if(el){el.textContent=msg;el.classList.add('show')}}
 function gHideError(){const el=document.getElementById('gError');if(el)el.classList.remove('show')}
 
@@ -1818,6 +1935,22 @@ function registerLogin(){
   if(!email){gShowError('Введите email');return}
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){gShowError('Введите корректный email');return}
   if(pass.length<4){gShowError('Пароль минимум 4 символа');return}
+
+  if(serverEnabled()){
+    // server mode: try login, else register
+    apiFetch('/api/login',{method:'POST',body:JSON.stringify({email,password:pass})})
+      .then(j=>{serverToken=j.token;try{localStorage.setItem('neon_token',serverToken)}catch(e){}
+        currentUser=Object.assign({},j.user,{provider:'account'});try{localStorage.setItem('neon_user',JSON.stringify(currentUser))}catch(e){}
+        finishLogin();toast('Добро пожаловать, '+currentUser.name+'!');serverRefresh();})
+      .catch(e1=>{
+        apiFetch('/api/register',{method:'POST',body:JSON.stringify({email,password:pass,name:name})})
+          .then(j=>{serverToken=j.token;try{localStorage.setItem('neon_token',serverToken)}catch(e){}
+            currentUser=Object.assign({},j.user,{provider:'account'});try{localStorage.setItem('neon_user',JSON.stringify(currentUser))}catch(e){}
+            finishLogin();toast('Аккаунт создан, добро пожаловать!');serverRefresh();})
+          .catch(e2=>gShowError(e2.message||'Ошибка сервера'));
+      });
+    return;
+  }
 
   const users=getUsers();
   const existing=users[email];
@@ -2288,6 +2421,47 @@ if(!loadSession()){
 
 // АВТОПОКАЗ ПАНЕЛИ РАЗРЕШЕНИЙ при первом входе (только HTTPS)
 tryAutoOpenPerms();
+
+// ============ GOOGLE LOGIN (Identity Services) ============
+const GOOGLE_CLIENT_ID='990883648522-ktkttbpv3gqjii9g1tnuaenut63krn4b.apps.googleusercontent.com';
+function renderGoogleButton(){
+  const box=document.getElementById('googleBtn');
+  if(!box)return;
+  if(typeof google!=='undefined'&&google.accounts){
+    google.accounts.id.initialize({
+      client_id:GOOGLE_CLIENT_ID,
+      callback:handleGoogleCredential,
+      auto_select:false
+    });
+    try{ google.accounts.id.renderButton(box,{theme:'outline',size:'large',text:'signin_with',shape:'pill'}); }catch(e){ box.innerHTML=''; }
+  } else {
+    // GIS not loaded yet — retry shortly
+    setTimeout(renderGoogleButton,500);
+  }
+}
+function handleGoogleCredential(resp){
+  try{
+    const payload=JSON.parse(atob(resp.credential.split('.')[1]));
+    const email=(payload.email||'').toLowerCase();
+    const name=payload.name||email.split('@')[0];
+    const pic=payload.picture||'';
+    if(!email){toast('Не удалось получить email из Google');return}
+    // save/merge as a registered user locally
+    const users=getUsers();
+    if(!users[email]){
+      users[email]={name:name,email:email,pass:'google',user:'',bio:'',pic:pic,created:Date.now()};
+      saveUser(email,users[email]);
+    }
+    currentUser={name:name,email:email,pic:pic,user:users[email].user||'',bio:users[email].bio||'',provider:'google'};
+    try{localStorage.setItem('neon_user',JSON.stringify(currentUser))}catch(e){}
+    finishLogin();
+    renderAvatar();
+    toast('Вход через Google: '+name+' ✓');
+    if(serverEnabled())serverRefresh();
+  }catch(e){toast('Ошибка Google входа')}
+}
+// init Google button once DOM is ready (on login screen)
+if(document.readyState==='complete'){renderGoogleButton()}else{window.addEventListener('load',renderGoogleButton)}
 </script>
 </body>
 </html>
