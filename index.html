@@ -536,6 +536,23 @@ function regUsers(includeSelf){
     return {id:'u_'+u.email,email:u.email,name:u.name,init:(u.name||'?').slice(0,1).toUpperCase(),color:regColor(u.email),online:(u.status||'online')!=='offline',user:u.user||'',bio:u.bio||'',pic:u.pic||'',status:u.status||'online',pinned:false,unread:0,time:'',preview:''};
   });
 }
+// ALL registered users across sources (account registry + community members with email),
+// deduplicated by lowercase email. includeSelf=false → skip the current user.
+function allRegisteredUsers(includeSelf){
+  const meEmail=currentUser&&currentUser.email?String(currentUser.email).toLowerCase():null;
+  const map={};
+  Object.values(getUsers()).forEach(u=>{
+    const e=String(u.email||'').toLowerCase();
+    if(!e)return;
+    map[e]={id:'u_'+encodeURIComponent(e),email:e,name:u.name||e,init:((u.name||'?')[0]||'?').toUpperCase(),color:regColor(e),online:(u.status||'online')!=='offline',user:u.user||'',bio:u.bio||'',pic:u.pic||'',status:u.status||'online'};
+  });
+  const pick=obj=>{Object.values(obj||{}).forEach(c=>(c.members||[]).forEach(m=>{const e=m&&m.email?String(m.email).toLowerCase():null;if(!e||map[e])return;map[e]={id:'u_'+encodeURIComponent(e),email:e,name:m.name||e,init:((m.name||'?')[0]||'?').toUpperCase(),color:regColor(e),online:true,user:'',bio:'',pic:'',status:'online'};}));};
+  pick(communities&&communities.groups);
+  pick(communities&&communities.channels);
+  let list=Object.values(map);
+  if(!includeSelf)list=list.filter(u=>u.email!==meEmail);
+  return list;
+}
 // boot to register; correct init to 2 letters if present
 function regColor(email){let h=0;for(let i=0;i<email.length;i++)h=(h*31+email.charCodeAt(i))>>>0;const pal=['linear-gradient(135deg,#2a2f45,#3a4a8a)','linear-gradient(135deg,#3a2f6a,#8a3ad0)','linear-gradient(135deg,#0f3a3a,#1f8a7a)','linear-gradient(135deg,#5a2a3a,#d04a6a)','linear-gradient(135deg,#2a4a1a,#4a9a2a)','linear-gradient(135deg,#5a4a1a,#b08a2a)','linear-gradient(135deg,#123a5a,#2a8ac0)'];return pal[h%pal.length]}
 // resolve a chat: stored registered session (u_<email>) or demo container
@@ -564,11 +581,11 @@ function renderChats(filter='',tab='all'){
   let total=list.reduce((s,c)=>s+c.unread,0);
   document.getElementById('navUnread').textContent=total||'';
   let html=(tab==='calls')?callsHtml():list.map(chatRow).join('');
-  // search people by @username / name (from all registered, incl. self)
+  // search people by @username / name/email from ALL registered users (incl. community members)
   if(f&&tab==='all'){
-    const users=getUsers();
+    const users=allRegisteredUsers(true); // all sources + self
     const q=f.replace(/^@/,'').toLowerCase();
-    const found=Object.values(users).filter(u=>(u.user&&u.user.toLowerCase().includes(q))||(u.name&&u.name.toLowerCase().includes(q))||(u.email&&u.email.toLowerCase().includes(q)));
+    const found=users.filter(u=>(u.user&&u.user.toLowerCase().includes(q))||(u.name&&u.name.toLowerCase().includes(q))||(u.email&&u.email.toLowerCase().includes(q)));
     if(found.length){
       html=`<div class="pinned">Люди по запросу</div>`+found.map(u=>{
         const ul=u.user?`@${esc(u.user)}`:'';
